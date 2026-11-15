@@ -137,8 +137,11 @@ def probe_submission_elements():
         run(d, K.submission_element_guard, d)
         clean = not K.FAIL
 
-        # one word over the cap
-        en_tree(render(201)); cn_tree(10); cell_tree("note")
+        # one word over the cap -- driven from the constant, because the cap
+        # is a property of the venue and moved from 200 (MDPI) to 250 (IEEE
+        # Access); a probe pinned to 201 then asserted that the guard was
+        # silent, when the only thing that had changed was the budget.
+        en_tree(render(K.ABSTRACT_EN_LIMIT + 1)); cn_tree(10); cell_tree("note")
         del K.FAIL[:]
         run(d, K.submission_element_guard, d)
         long_abs = bool(K.FAIL)
@@ -2027,11 +2030,14 @@ def probe_bax_gate():
         #    paragraph.
         mp = os.path.join(sub, "paper_en", "main.tex")
         t = open(mp, encoding="utf-8").read()
-        assert "head sums what it was fitted to sum" in t, \
-            "MUTATION TARGET ABSENT: the disclosure sentence is gone"
+        # The sentence is wrapped across lines in the source, so the target is
+        # matched with whitespace folded: a literal match asserted "the
+        # disclosure sentence is gone" for a sentence that was there, one line
+        # break away from where the probe looked.
+        m = re.search(r"head sums what it\s+was fitted to sum", t)
+        assert m, "MUTATION TARGET ABSENT: the disclosure sentence is gone"
         open(mp, "w", encoding="utf-8").write(
-            t.replace("head sums what it was fitted to sum",
-                      "head is used as fitted"))
+            t[:m.start()] + "head is used as fitted" + t[m.end():])
         b5 = run(with_txt={"en": mp})
         open(mp, "w", encoding="utf-8").write(t)
         out = dict(clean=clean, pass_broken=b1, invariant_broken=b2,
@@ -2116,10 +2122,16 @@ def probe_surrogate_gate():
             if mutator is not None:
                 txt = mutator(txt)
             if sentence:
-                # the front matter uses \abstract{...}, not the environment
-                assert "\\abstract{" in txt, "no anchor for the drift probe"
-                txt = txt.replace("\\abstract{",
-                                  sentence + "\n\\abstract{", 1)
+                # The front matter is \begin{abstract} in the IEEE build and
+                # \abstract{...} in the MDPI one; the probe anchors on whichever
+                # is present, because an anchor that only knows the old layout
+                # raises instead of testing anything.
+                for anchor in ("\\begin{abstract}", "\\abstract{"):
+                    if anchor in txt:
+                        txt = txt.replace(anchor, anchor + "\n" + sentence, 1)
+                        break
+                else:
+                    raise AssertionError("no anchor for the drift probe")
             open(os.path.join(sub, "paper_en", "main.tex"), "w",
                  encoding="utf-8").write(txt)
             del SG.FAIL[:]
@@ -2458,7 +2470,12 @@ def probe_delivery_texts():
     # passes without ever asking the gate anything -- worse than no probe,
     # because the suite still prints a green line for it.
     m = dict(t)
-    canon = D.norm(D.tex_title(t["paper_en"], "Title") or "")
+    # both title commands, in the order title_failures() itself tries them:
+    # \Title{...} in the MDPI build, \title{...} in the IEEE one.  Asking only
+    # for the first returned an empty string on the current manuscript, so the
+    # probe had no token to remove and reported a verdict on nothing.
+    canon = D.norm(D.tex_title(t["paper_en"], "Title")
+                   or D.tex_title(t["paper_en"], "title") or "")
     token = None
     for cand in canon.split():
         if len(cand) >= 5 and t["cover"].count(cand) == 1:
