@@ -326,7 +326,8 @@ def stage_audit():
     # than discarded: an audit that failed silently would let a pipeline report
     # success on numbers that no longer match the text.
     gates = ["audit_paper", "check_claims", "lint_style", "check_math_macros",
-             "check_math_delims", "check_prose", "check_fig_caps"]
+             "check_math_delims", "check_prose", "check_fig_caps",
+             "check_float_place"]
     failed = []
     for g in gates:
         p = run([PY, os.path.join(HERE, g + ".py")], check=False)
@@ -336,6 +337,11 @@ def stage_audit():
     # check_claims checks that the SENTENCES about them are still true on the
     # final data, and lint_style checks how those sentences are written and how
     # long the captions are.  Three disjoint instruments on one artefact.
+    # check_float_place is in this list because it was outside it and rotted:
+    # when the manuscript moved from the MDPI layout to IEEEtran it stopped
+    # recognising any caption at all and reported a clean pass on a document in
+    # which it had found one float.  A gate nobody runs is a gate that fails
+    # silently.
     if failed:
         raise RuntimeError("gate failure: " + ", ".join(failed))
 

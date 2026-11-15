@@ -2071,6 +2071,26 @@ def macros(ev, arms, res):
             return float("nan")
         return float(e5[0] / e4[0])
 
+    # ---- provenance of the convergence-check panel (SI Table 6b) -----------
+    # Panel (b) of that table is one seed on its own media draw, so it may print
+    # a level that differs from the six-seed mean in the arms table without
+    # either number being wrong.  A referee read the two as inconsistent; both
+    # are carried as macros so the caption can state the difference instead of
+    # leaving it to be inferred.
+    _gc = os.path.join(C.RES, "grid_conv_model.json")
+    if os.path.exists(_gc):
+        with open(_gc, encoding="utf-8") as _fh:
+            _gd = json.load(_fh)
+        _rows = _gd.get("res", {}).get("main_fno_a025_s0", {}).get("rows", [])
+        _e4 = [float(r["eps_64"]) for r in _rows
+               if abs(float(r["f"]) - 4.0) < 1e-9]
+        L.append("\\newcommand{\\GridConvN}{%d}" % int(_gd.get("n", 0)))
+        L.append("\\newcommand{\\GridConvFfour}{%s}"
+                 % (fmt(_e4[0]) if _e4 else "--"))
+    else:
+        L.append("\\newcommand{\\GridConvN}{--}")
+        L.append("\\newcommand{\\GridConvFfour}{--}")
+
     for _v, _suf in [(0.25, ""), (1.00, "S")]:
         _pf = _arch_plateau("main_fno_%s_" % arm_key(_v), _v)
         _pu = _arch_plateau("base_unet_%s_" % arm_key(_v), _v)
@@ -3671,7 +3691,16 @@ def deep_macros():
             # printed values for one quantity is the defect this file exists to
             # prevent.  With 0.0075 both the table and the factors below agree.
             m["BATwoIn"] = fmt(b2[0], 4)
-            m["BATwoPlat"] = fmt(b2[3])
+            # Four decimals here too, for the same reason on the other side of
+            # the ratio: the plateau is 0.0252, three decimals print 0.025, and
+            # 0.966/0.025 = 38.6 while the unrounded means give 0.9656/0.0252 =
+            # 38.3.  The printed factor has to be reproducible from the printed
+            # cell it relates, so the cell is printed at the precision the
+            # factor needs.  At 4 decimals 0.966/0.0252 = 38.3 agrees with the
+            # ratio of the unrounded means (38.25), so this precision satisfies
+            # the recompute-from-the-page rule and the unrounded-means rule at
+            # once instead of trading one for the other.
+            m["BATwoPlat"] = fmt(b2[3], 4)
             m["BATwoR"] = fmt(b2[4], 2)
             m["BATwoFloor"] = fmt(arm(v025)["plateau_sel"])
             # Quotients of the PRINTED cells (qrp), not of floats re-rounded to

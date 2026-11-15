@@ -144,18 +144,59 @@ def main():
     items = "; ".join("S%d, %s" % (k + 1, sentence_case(b["title"]))
                       for k, b in enumerate(ordered))
     start = main_src.index("\\supplementary{")
-    end = main_src.index("\n", start)
-    line = main_src[start:end]
-    new_line = ("\\supplementary{The following supporting information can be "
-                "downloaded at the article's web page, with the sections in the "
-                "order the main text cites them: %s. The archive named in the "
-                "Data Availability Statement is separate from this PDF and "
-                "carries the code and raw records behind every table.}" % items)
-    if line != new_line:
+    # The block is a braced argument, not a line: reading to the next newline
+    # compared a fragment against the whole sentence, so once the paragraph was
+    # rewrapped the gate reported an order mismatch that did not exist.  Match
+    # the closing brace, then compare the ITEMS -- number and title in
+    # sequence -- rather than the author's opening clause, which may legitimately
+    # be reworded for the venue (IEEE says "accompanies this article", MDPI says
+    # "can be downloaded at the article's web page").
+    depth, i, block = 0, start + len("\\supplementary{"), None
+    while i < len(main_src):
+        if main_src[i] == "{":
+            depth += 1
+        elif main_src[i] == "}":
+            if depth == 0:
+                block = main_src[start:i + 1]
+                break
+            depth -= 1
+        i += 1
+    if block is None:
+        sys.exit("unbalanced \\supplementary{} block in main.tex")
+
+    def listed(text):
+        body = text[text.index("\\supplementary{") + len("\\supplementary{"):
+                     -1]
+        out = []
+        for n, t in re.findall(r"S(\d+),\s*([^;]+)", body):
+            # The paragraph is wrapped by hand, so titles carry newlines; the
+            # last entry also drags the closing sentence along.  Collapse the
+            # whitespace and compare the title as a prefix, which keeps the
+            # assertion on number-and-title-in-sequence without pinning the
+            # author's line breaks.
+            out.append(("S" + n.strip(), " ".join(t.split())))
+        return out
+
+    printed = listed(block)
+    want = [("S%d" % (k + 1), sentence_case(b["title"]))
+            for k, b in enumerate(ordered)]
+    bad = len(printed) != len(want) or any(
+        a[0] != b[0] or not a[1].startswith(b[1])
+        for a, b in zip(printed, want))
+    if bad:
         if check:
             print("FAIL: the \\supplementary{} list does not match the SI order")
+            for a, b in zip(printed, want):
+                if a[0] != b[0] or not a[1].startswith(b[1]):
+                    print("   printed %r  expected %r" % (a, b))
             return 1
-        write(MAIN, main_src.replace(line, new_line))
+        new_line = ("\\supplementary{The following supporting information "
+                    "accompanies this article, with the sections in the order "
+                    "the main text cites them: %s. The archive named in the "
+                    "Data Availability Statement is separate from this PDF and "
+                    "carries the code and raw records behind every table.}"
+                    % items)
+        write(MAIN, main_src.replace(block, new_line))
         print("rewrote the \\supplementary{} list")
     return 0
 

@@ -649,6 +649,130 @@ def check_rederived(folder):
 
 
 # ---------------------------------------------------------------------------
+def _si_table_text(txt, label):
+    """Body of the SI float carrying `label`, ending at the closing float.
+
+    The SI's grid-convergence table is the one table still typed by hand: it
+    carries three panels, one of which (`systematic 256^2 check`) has no
+    generator behind it.  A hand-typed table of 31 numbers drifts from its
+    records exactly the way the body did before every number moved into
+    gen_macros -- silently.  This reads the printed cells back and compares
+    each with a recomputation from the records, so the table stays hand-typed
+    without being unchecked.
+    """
+    i = txt.find(label)
+    if i < 0:
+        return None
+    j = txt.find("\\end{table*}", i)
+    return txt[i:j if j > 0 else len(txt)]
+
+
+def _numeric_rows(block):
+    """(first cell, [numbers]) for every tabular row that starts with a cell."""
+    rows = []
+    for ln in block.splitlines():
+        if "&" not in ln or "\\midrule" in ln or "\\toprule" in ln:
+            continue
+        cells = [c.strip() for c in ln.rstrip("\\").split("&")]
+        nums = []
+        for c in cells[1:]:
+            m = re.fullmatch(r"[-+]?\d+\.\d+", c)
+            if m:
+                nums.append(c)
+            elif re.fullmatch(r"[-+]?\d+", c):
+                nums.append(c)
+        head = cells[0].replace("$", "").strip()
+        rows.append((head, nums))
+    return rows
+
+
+def check_si_gridconv(folder):
+    """Recompute every printed cell of SI Table 6 from results/*.json."""
+    si = os.path.join(folder, "SI_main.tex")
+    if not os.path.exists(si):
+        bad("SI_main.tex missing"); return
+    blk = _si_table_text(open(si, encoding="utf-8").read(), "label{tab:si_gridconv}")
+    if blk is None:
+        bad("SI Table 6 (tab:si_gridconv) not found"); return
+    panels = blk.split("\\begin{tabular}")
+    if len(panels) < 4:
+        bad("SI Table 6: expected three tabular panels, found %d"
+            % (len(panels) - 1)); return
+
+    ref = json.load(open(os.path.join(C.RES, "grid_conv_ref.json"),
+                         encoding="utf-8"))
+    ref256 = json.load(open(os.path.join(C.RES, "grid_conv_256.json"),
+                            encoding="utf-8"))
+    model = json.load(open(os.path.join(C.RES, "grid_conv_model.json"),
+                           encoding="utf-8"))
+    e128 = json.load(open(os.path.join(C.RES, "gridconv",
+                                       "eval_main_fno_a025_128_s0.json"),
+                          encoding="utf-8"))
+
+    # (a) reference-solution discretization error, 200-media draw
+    want = {}
+    for vmax, rows in ref["rows"].items():
+        if vmax == "verify_256":
+            continue
+        want[float(vmax)] = {r["f"]: "%.3f" % r["mean"] for r in rows}
+    got = _numeric_rows(panels[1])
+    n_a = 0
+    for head, nums in got:
+        try:
+            v = float(head)
+        except ValueError:
+            continue
+        if v not in want or len(nums) != 3:
+            continue
+        for f, cell in zip((4.0, 8.0, 12.0), nums):
+            n_a += 1
+            if cell != want[v][f]:
+                bad("SI Table 6(a): v=%.2f f=%d prints %s, record gives %s"
+                    % (v, f, cell, want[v][f]))
+    if n_a == 0:
+        bad("SI Table 6(a): no rows matched the record's contrast grid")
+
+    # 256^2 systematic check, 8-media draw
+    w256 = {r["f"]: ("%.3f" % r["delta_64_vs_128"], "%.3f" % r["delta_128_vs_256"])
+            for r in ref256["rows"]}
+    n_b = 0
+    for head, nums in _numeric_rows(panels[2]):
+        m = re.match(r"([\d.]+)", head)
+        if not m or len(nums) != 2:
+            continue
+        f = float(m.group(1))
+        if f not in w256:
+            continue
+        for cell, w in zip(nums, w256[f]):
+            n_b += 1
+            if cell != w:
+                bad("SI Table 6(256^2): f=%.2f prints %s, record gives %s"
+                    % (f, cell, w))
+    if n_b != 10:
+        bad("SI Table 6(256^2): checked %d of 10 cells" % n_b)
+
+    # (b) FNO error curves: rows 1-2 on the 100-media convergence draw,
+    #     row 3 on the 200-media test draw (the only record of the retrain)
+    freqs = (4.0, 4.25, 4.5, 6.0, 8.0, 12.0)
+    rows = model["res"]["main_fno_a025_s0"]["rows"]
+    want_b = [["%.3f" % r["eps_64"] for r in rows if r["f"] in freqs],
+              ["%.3f" % r["eps_128in"] for r in rows if r["f"] in freqs],
+              ["%.3f" % r["mean"] for r in e128["rows"] if r["f"] in freqs]]
+    got_b = [(h, n) for h, n in _numeric_rows(panels[3]) if len(n) == 6]
+    if len(got_b) != 3:
+        bad("SI Table 6(b): expected 3 rows of 6, found %d" % len(got_b))
+    else:
+        for (head, nums), want_row in zip(got_b, want_b):
+            for f, cell, w in zip(freqs, nums, want_row):
+                if cell != w:
+                    bad("SI Table 6(b) [%s]: f=%s prints %s, record gives %s"
+                        % (head, f, cell, w))
+    if not FAIL:
+        ok("SI Table 6: %d printed cells match the records (a, 256^2, b)"
+           % (n_a + n_b + 18))
+
+
+# ---------------------------------------------------------------------------
 def check_pdf(pdf):
     if not os.path.exists(pdf):
         bad("%s missing" % os.path.basename(pdf)); return
@@ -734,6 +858,7 @@ def main():
         check_figures(folder)
         if lang == "en":
             check_rederived(folder)
+            check_si_gridconv(folder)
         # The PDF that matters is the delivered one.  paper/<lang>/main.pdf is
         # a by-product of a local build and went stale once already (29 pages
         # audited against a 42-page delivery), so the submission copy is

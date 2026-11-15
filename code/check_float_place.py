@@ -49,6 +49,34 @@ def pages(path):
     return out
 
 
+def twocolumn(lang):
+    """True when the manuscript is typeset in two columns.
+
+    The one-page/two-page split in MAX_GAP exists because a full-width float
+    (``table*``) claims the whole top block of a page: two of them cannot share
+    it, so one page of slack is structural for that class and two for the other.
+    In a *single-column* document every float is full width, so the structural
+    slack is the same two pages for all of them; applying the one-page rule to
+    a table that occupies most of a page asks for something the page grid does
+    not allow.  The class is read from the document class rather than assumed
+    from the language.
+    """
+    src = os.path.join(ROOT, "submission", "paper_%s" % lang, "main.tex")
+    if not os.path.exists(src):
+        return False
+    with open(src, encoding="utf-8") as fh:
+        head = fh.read(2000)
+    m = re.search(r"\\documentclass(\[[^\]]*\])?\{([^}]+)\}", head)
+    if not m:
+        return False
+    opts = (m.group(1) or "").lower()
+    cls = m.group(2).lower()
+    if "onecolumn" in opts:
+        return False
+    # IEEEtran's `journal` option is two-column; ctexart/ctexrep default to one.
+    return "ieeetran" in cls or "twocolumn" in opts
+
+
 def float_classes(lang):
     """Map (kind, number) to "single" or "dbl", in source declaration order.
 
@@ -61,6 +89,7 @@ def float_classes(lang):
         return {}
     with open(src, encoding="utf-8") as fh:
         text = fh.read()
+    two = twocolumn(lang)
     kinds, classes = {"figure": 0, "table": 0}, {}
     pat = re.compile(r"\\begin\{(figure\*?|table\*?)\}"
                      r"|\\input\{(gen_tab_[A-Za-z0-9_]+)\}")
@@ -69,7 +98,7 @@ def float_classes(lang):
             base = m.group(1).rstrip("*")
             kinds[base] += 1
             classes[(base.capitalize(), kinds[base])] = (
-                "dbl" if m.group(1).endswith("*") else "single")
+                "dbl" if (not two or m.group(1).endswith("*")) else "single")
         else:
             inc = os.path.join(os.path.dirname(src), m.group(2) + ".tex")
             if not os.path.exists(inc):
@@ -79,8 +108,8 @@ def float_classes(lang):
             star = re.search(r"\\begin\{table\*?\}", head)
             kinds["table"] += 1
             classes[("Table", kinds["table"])] = (
-                "dbl" if star and star.group(0).startswith("\\begin{table*}")
-                else "single")
+                "dbl" if (not two or (star and star.group(0).startswith(
+                    "\\begin{table*}"))) else "single")
     return classes
 
 
@@ -100,9 +129,25 @@ def captions_in(page, lang):
         # note points at an SI table ("the full sweep is Supplementary
         # Table 16"), the unqualified pattern read that pointer as a main-text
         # caption and then reported the table as never cited twice over.
-        cap_re = re.compile(r"(?<!Supplementary )\b(Figure|Table)\s+(\d+)\.")
-    else:
-        cap_re = re.compile(r"(?<!补充材料)(?<!材料)([图表])\s*(\d+)\.")
+        #
+        # Two more caption shapes exist because the manuscript is no longer
+        # typeset by MDPI.  In the IEEE two-column build a table caption is
+        # "TABLE III" in capitals and a figure caption is "Fig. 3." with the
+        # abbreviation, not "Figure 3."; an instrument that knew only the MDPI
+        # shapes found exactly one float in an 18-page paper and reported
+        # "every float is cited within one page" -- a pass bought by seeing
+        # nothing.  All three shapes are accepted so the gate keeps working in
+        # either layout.
+        out = []
+        for m in re.finditer(r"(?<!Supplementary )\b(Figure|Table)\s+(\d+)\.",
+                             page):
+            out.append((m.group(1), int(m.group(2))))
+        for m in re.finditer(r"\bFig\.\s*(\d+)\.(?=\s+[A-Z])", page):
+            out.append(("Figure", int(m.group(1))))
+        for m in re.finditer(r"\bTABLE\s+([IVX]+)\b", page):
+            out.append(("Table", roman_to_int(m.group(1))))
+        return out
+    cap_re = re.compile(r"(?<!补充材料)(?<!材料)([图表])\s*(\d+)\.")
     out = []
     for m in cap_re.finditer(page):
         kind = "Figure" if m.group(1) in ("Figure", "图") else "Table"
@@ -110,12 +155,26 @@ def captions_in(page, lang):
     return out
 
 
+def roman_to_int(s):
+    """Table number of an IEEE caption ("TABLE IV") as an integer."""
+    vals = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+    total, prev = 0, 0
+    for ch in reversed(s):
+        v = vals[ch]
+        total += v if v >= prev else -v
+        prev = max(prev, v)
+    return total
+
+
 def measure(path, lang):
     P = pages(path)
     cap, ref = {}, {}
     if lang == "en":
+        # A citation names the float in lower-case ("Fig. 1b", "Table III");
+        # the caption is "TABLE III" / "Fig. 1." and is collected separately,
+        # so the citation pattern here has to accept both numeral systems.
         fig_re = re.compile(r"(?:Fig\.|Figure)\s*(\d+)(?!\d)")
-        tab_re = re.compile(r"(?<!Supplementary )Table\s+(\d+)(?!\d)")
+        tab_re = re.compile(r"(?<!Supplementary )Table\s+(\d+|[IVX]+)(?![\dIVX])")
     else:
         fig_re = re.compile(r"图\s*(\d+)(?!\d)(?!\.)")
         tab_re = re.compile(r"(?<!补充材料)(?<!材料)表\s*(\d+)(?!\d)(?!\.)")
@@ -126,7 +185,8 @@ def measure(path, lang):
         for m in fig_re.finditer(pg):
             ref.setdefault(("Figure", int(m.group(1))), i)
         for m in tab_re.finditer(pg):
-            ref.setdefault(("Table", int(m.group(1))), i)
+            n = m.group(1)
+            ref.setdefault(("Table", int(n) if n.isdigit() else roman_to_int(n)), i)
     return cap, ref, len(P)
 
 
@@ -180,7 +240,8 @@ def main():
         print("\nFloat placement gate: %d problem(s)" % problems)
         return 1
     print("\nFloat placement gate: every float is cited within one page of "
-          "where it is printed (two for two-column floats)")
+          "where it is printed (two for full-width floats, which in a "
+          "single-column manuscript means all of them)")
     return 0
 
 

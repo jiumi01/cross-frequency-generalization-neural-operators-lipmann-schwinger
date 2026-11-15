@@ -879,6 +879,14 @@ def main():
     else:
         print("PROBE 30: MISBEHAVED %s" % fb)
 
+    print("-- probe 31 (the hand-typed SI grid-convergence table) --")
+    sg = probe_si_gridconv()
+    if all(sg.values()):
+        print("PROBE 31: the delivered table accepted; a last-digit drift in "
+              "panel (a), in the 256^2 panel and in panel (b) each rejected")
+    else:
+        print("PROBE 31: MISBEHAVED %s" % sg)
+
     good = (caught and ignored and named and duped and good3 and bad3 and fin3
             and good4 and bad4t and bad4c and all(sty.values())
             and all(fb.values())
@@ -906,7 +914,8 @@ def main():
             and all(sc.values())
             and all(dt.values())
             and all(fp.values())
-            and all(pr.values()))
+            and all(pr.values())
+            and all(sg.values()))
     after = _tree_fingerprint()
     touched = sorted(k for k, v in after.items() if before.get(k) != v)
     if touched:
@@ -2633,11 +2642,43 @@ def probe_float_place():
                                          dbl)) == 1
     # an uncited float is a problem whatever its class
     out["uncited_fires"] = len(F.judge({("Table", 9): 5}, {}, {})) == 1
-    # the class is read off the source, not defaulted
-    en = F.float_classes("en")
-    out["parser"] = (en.get(("Figure", 1)) == "dbl"
-                     and en.get(("Figure", 3)) == "single"
-                     and en.get(("Table", 3)) == "single")
+    # The class is read off the source, not defaulted -- and off the document
+    # class as well, because in a one-column manuscript every float is full
+    # width and the two-page allowance is the structural one for all of them.
+    # A synthetic tree is used rather than the live manuscript: an assertion
+    # pinned to the real file breaks every time a table is promoted from
+    # `table` to `table*`, which says nothing about the parser.
+    tmp = tempfile.mkdtemp(prefix="_float_classes_")
+    old_root = F.ROOT
+    try:
+        for tag, doc, want in (
+                ("en", "\\documentclass[journal]{IEEEtran}\n", (True, False)),
+                ("cn", "\\documentclass[UTF8]{ctexart}\n", (False, False))):
+            d = os.path.join(tmp, tag, "submission", "paper_%s" % tag)
+            os.makedirs(d)
+            with open(os.path.join(d, "main.tex"), "w", encoding="utf-8") as fh:
+                fh.write(doc +
+                         "\\begin{figure*}[t]\\end{figure*}\n"
+                         "\\begin{figure}[t]\\end{figure}\n"
+                         "\\input{gen_tab_star}\n"
+                         "\\input{gen_tab_plain}\n")
+            for name, beg in (("gen_tab_star", "table*"), ("gen_tab_plain", "table")):
+                with open(os.path.join(d, name + ".tex"), "w",
+                          encoding="utf-8") as fh:
+                    fh.write("\\begin{%s}[t]\n" % beg)
+            F.ROOT = os.path.join(tmp, tag)
+            got = F.float_classes(tag)
+            if want[0]:      # two-column document: the star is the exemption
+                ok = (got.get(("Figure", 1)) == "dbl"
+                      and got.get(("Figure", 2)) == "single"
+                      and got.get(("Table", 1)) == "dbl"
+                      and got.get(("Table", 2)) == "single")
+            else:            # one-column document: everything is full width
+                ok = all(v == "dbl" for v in got.values()) and len(got) == 4
+            out["parser_" + tag] = ok
+    finally:
+        F.ROOT = old_root
+        shutil.rmtree(tmp, ignore_errors=True)
     # A pointer into the supplement must not be read as a caption, and a real
     # caption on the same page must still be read.  The two are asserted
     # together: a pattern that dropped both would silence the gate.
@@ -2652,6 +2693,55 @@ def probe_float_place():
     got_cn = F.captions_in(cn, "cn")
     out["si_not_a_caption_cn"] = (("Table", 21) not in got_cn
                                   and ("Table", 3) in got_cn)
+    return out
+
+
+def probe_si_gridconv():
+    """probe 31 -- audit_paper.check_si_gridconv, one drift per panel.
+
+    The SI's grid-convergence table is the one float still typed by hand: 31
+    numbers over three panels, one of which has no generator behind it.  It can
+    only fail in one way -- a digit that does not match the record -- so the
+    probe reproduces that failure once per panel on a copy of the delivered
+    source.  Two of the three drifts below are the ones the gate actually found
+    on 2026-11-15 (0.057 for 0.056 in the 256^2 panel, 0.952 for 0.951 at f=6
+    in panel b); the third is invented in panel (a), which was clean, so the
+    probe does not merely replay the defects that motivated the gate.
+
+    Expected: the delivered text is accepted, and each single-digit edit is
+    rejected.
+    """
+    src = os.path.join(A.C.ROOT, "paper", "en", "SI_main.tex")
+    txt = open(src, encoding="utf-8").read()
+    out = {}
+    d = tempfile.mkdtemp(prefix="_si_gridconv_")
+    try:
+        def run_gate(text):
+            with open(os.path.join(d, "SI_main.tex"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(text)
+            A.FAIL[:] = []
+            return run(d, A.check_si_gridconv, d)
+
+        out["clean"] = "[FAIL]" not in run_gate(txt)
+        edits = {
+            "panel_a": ("0.05 & 0.091 & 0.184 & 0.283",
+                        "0.05 & 0.092 & 0.184 & 0.283"),
+            "panel_256": ("4.25 (band edge) & 0.114 & 0.056",
+                          "4.25 (band edge) & 0.114 & 0.057"),
+            "panel_b": ("$\\varepsilon^{128}$ \\ ($64^2$ train, $128^2$ label) "
+                        "& 0.143 & 0.813 & 0.920",
+                        "$\\varepsilon^{128}$ \\ ($64^2$ train, $128^2$ label) "
+                        "& 0.143 & 0.813 & 0.921"),
+        }
+        for key, (old, new) in edits.items():
+            # An edit that silently fails to apply would make the probe pass by
+            # testing nothing, so the substitution is asserted first.
+            out[key + "_applied"] = txt.count(old) == 1
+            out[key] = "[FAIL]" in run_gate(txt.replace(old, new, 1))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+        A.FAIL[:] = []
     return out
 
 
