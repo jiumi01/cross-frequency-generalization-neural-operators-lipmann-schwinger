@@ -124,6 +124,15 @@ def sync_shared():
 
 
 def stage_tex():
+    # Mirror the shared files to cn BEFORE anything is generated from them.
+    # The mirror used to run last, so paper/cn/gen_bib.tex was emitted from the
+    # pre-mirror reference list and then the list was replaced underneath it:
+    # the Chinese PDF printed the superseded .bib note ("Accepted; proceedings
+    # not yet published") for an entry whose note now reads "version cited is
+    # arXiv v5 of 20 October 2026", while the English one printed the new one.
+    # Two delivered PDFs, two different statements about one reference, and no
+    # gate could see it because each PDF was internally consistent.
+    sync_shared()
     run([PY, os.path.join(HERE, "make_results_tex.py")])
     # The frequency x mesh cross has its own single source of truth
     # (results/cross_analysis.json); every macro and both tables the
@@ -139,7 +148,6 @@ def stage_tex():
     # float is inserted (which is exactly how "Supplementary Figure~S3" came to
     # name the fourth figure).
     run([PY, os.path.join(HERE, "gen_si_labels.py")])
-    sync_shared()
 
 
 def stage_figs():
