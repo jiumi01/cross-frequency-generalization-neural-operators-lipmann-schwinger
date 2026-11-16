@@ -167,14 +167,24 @@ def roman_to_int(s):
 
 
 def measure(path, lang):
-    P = pages(path)
+    # Collapse whitespace before matching.  A caption or a citation that
+    # wraps across lines then reads as one string, which matters for the
+    # lookbehind that separates a main-text table from a Supplementary one:/n    # with the newline intact, 'Supplementary\\nTable 2' slipped past the
+    # lookbehind and was counted as a citation of main-text Table II, which
+    # reported a three-page float gap that did not exist.
+    P = [re.sub(r"\\s+", " ", page) for page in pages(path)]
     cap, ref = {}, {}
     if lang == "en":
         # A citation names the float in lower-case ("Fig. 1b", "Table III");
         # the caption is "TABLE III" / "Fig. 1." and is collected separately,
         # so the citation pattern here has to accept both numeral systems.
         fig_re = re.compile(r"(?:Fig\.|Figure)\s*(\d+)(?!\d)")
-        tab_re = re.compile(r"(?<!Supplementary )Table\s+(\d+|[IVX]+)(?![\dIVX])")
+        # Main-text tables are numbered in Roman numerals and Supplementary
+        # ones in Arabic, so only a Roman citation can name a main-text
+        # float.  Accepting digits let "(Supplementary Table 2)", which the
+        # column interleaving of the text layer can detach from the word
+        # "Supplementary", count as a citation of main-text Table II.
+        tab_re = re.compile(r"Table\s+([IVX]+)(?![\dIVX])")
     else:
         fig_re = re.compile(r"图\s*(\d+)(?!\d)(?!\.)")
         tab_re = re.compile(r"(?<!补充材料)(?<!材料)表\s*(\d+)(?!\d)(?!\.)")

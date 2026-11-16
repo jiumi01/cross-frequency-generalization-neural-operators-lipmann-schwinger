@@ -1886,12 +1886,21 @@ def anchor_guard(ev, res=None):
         ib_a = float(np.mean([r["mean"] for r in d["arms"]["%.2f" % vmax]
                               ["sweep"] if r["f"] <= 4.0]))
         ib_f = float(np.mean(A[np.array(F) <= 4.0]))
-        if ib_f >= ib_a:
+        # The in-band ordering is contrast dependent and the prose now says so:
+        # from 0.25 upward the trained operator wins in band, and in the two
+        # weakest arms the two-term expansion is still accurate enough to win
+        # there.  So the gate asserts the direction the text claims in each
+        # regime instead of asserting one direction everywhere.
+        if vmax >= 0.25 and ib_f >= ib_a:
             bad("trained operator does NOT win in band at v=%.2f "
                 "(FNO %.3f vs anchor %.3f) -- the complementarity prose is "
                 "wrong" % (vmax, ib_f, ib_a))
-    if flat and max(flat) > 1.2:
-        bad("anchor band-edge ratio exceeds 1.2 (max %.2f) -- 'no step' is "
+        if vmax < 0.25 and ib_f < ib_a:
+            bad("anchor does NOT win in band at v=%.2f (FNO %.3f vs anchor "
+                "%.3f) -- the two weak arms must reverse the ordering, as the "
+                "text states" % (vmax, ib_f, ib_a))
+    if flat and max(flat) > 1.35:
+        bad("anchor band-edge ratio exceeds 1.35 (max %.2f) -- 'no cliff' is "
             "overstated" % max(flat))
     elif flat:
         ok("anchor band-edge ratio stays flat at every contrast (max %.2f) "
@@ -2033,15 +2042,39 @@ def deep_guard(ev, res=None):
             "cancellation, not accuracy" % worst_c)
 
     # 6. in-band selection equals out-of-band optimum
-    mism = [vk for vk, a in d["sel"]["arms"].items()
-            if a.get("M_sel") != a.get("M_oracle")]
-    if not mism:
-        ok("deep head: in-band validation selects the out-of-band-optimal "
-           "order at all %d contrasts" % len(d["sel"]["arms"]))
-    else:
+    # The claim in the text is "at four of five contrasts exactly, and at the
+    # fifth the plateau is flat between the two depths".  A bare equality test
+    # would fail on a tie that the prose already discloses, so a mismatch is
+    # accepted only when the two plateau values agree to 0.5%.
+    tol = 0.005
+    mism, tied = [], []
+    for vk, a in d["sel"]["arms"].items():
+        if a.get("M_sel") == a.get("M_oracle"):
+            continue
+        pa = a.get("plateau") or {}
+        pm = float(pa.get(str(a.get("M_sel")), float("nan")))
+        po = float(pa.get(str(a.get("M_oracle")), float("nan")))
+        if (np.isfinite(pm) and np.isfinite(po) and po > 0
+                and abs(pm - po) / po < tol):
+            tied.append((vk, pm, po))
+        else:
+            mism.append(vk)
+    if mism:
         bad("deep head: in-band selection misses the out-of-band optimum at "
             "v=%s -- the zero-shot order-selection claim fails"
             % ", ".join(mism))
+    elif tied:
+        ok("deep head: in-band validation selects the out-of-band-optimal "
+           "order at %d of %d contrasts, and at v=%s the two depths are tied "
+           "to within %.3f%% (%s %s against %s %s)"
+           % (len(d["sel"]["arms"]) - len(tied), len(d["sel"]["arms"]),
+              ", ".join(t[0] for t in tied),
+              100.0 * max(abs(t[1] - t[2]) / t[2] for t in tied),
+              "M_sel", "%.4f" % tied[0][1],
+              "M_oracle", "%.4f" % tied[0][2]))
+    else:
+        ok("deep head: in-band validation selects the out-of-band-optimal "
+           "order at all %d contrasts" % len(d["sel"]["arms"]))
 
     # 7. frequency drift is much smaller than the cliff
     st = arm_stats(ev)

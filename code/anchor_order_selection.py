@@ -99,6 +99,23 @@ def rel(a, b, n):
     return (num / den).cpu().numpy()
 
 
+def rel_field(a, b, field, n):
+    """Relative error with the MANUSCRIPT's denominator.
+
+    `rel` divides by the reference scattered field, which is not the metric the
+    paper prints: eq. (5) of the main text is ||psi_hat - psi|| / ||psi||, and a
+    head that predicts u must be scored as ||u_hat - u|| / ||psi||.  The two
+    differ by the factor ||u|| / ||psi||, which is 0.95 at v_max = 0.25 but 1.38
+    at 0.50 and 1.74 at 1.00 (measured on the test draw), so a table built on
+    `rel` and printed beside FNO errors from the evaluation records is a
+    cross-metric ratio.  Both are stored: `*_u` keeps the old reading for
+    provenance, the plain keys are the manuscript metric.
+    """
+    num = torch.linalg.norm((a - b).reshape(n, -1), dim=1)
+    den = torch.linalg.norm(field.reshape(n, -1), dim=1).clamp_min(1e-12)
+    return (num / den).cpu().numpy()
+
+
 def cache_batch(cache, need_total):
     zs = [np.load(p) for p in sorted(glob.glob(os.path.join(C.DATA, cache,
                                                             "*.npz")))]
@@ -114,7 +131,10 @@ def cache_batch(cache, need_total):
 
 
 def main():
-    out = dict(n_fit=N_FIT, n_val=N_VAL, n_eval=N, max_m=MAX_M,
+    out = dict(metric="relative L2 of the total field, "
+                      "||u_hat-u||_2/||psi||_2 (manuscript eq. 5); keys "
+                      "ending in _u keep the ||u|| denominator for provenance",
+               n_fit=N_FIT, n_val=N_VAL, n_eval=N, max_m=MAX_M,
                cond_ceiling=COND_CEIL, gamma=C.GAMMA,
                procedure="coefficients fitted on the first %d in-band cache "
                          "samples, order chosen by validation error on the "
@@ -140,8 +160,10 @@ def main():
         vv, kv, thv, uv = cache_batch(cache, N_FIT + N_VAL)
         # disjoint slice: the second block only
         vv, kv, thv, uv = (vv[N_FIT:], kv[N_FIT:], thv[N_FIT:], uv[N_FIT:])
+        # the total field, for the manuscript denominator: psi = u + psi_inc
+        psv = uv + P.incident_plane_wave(C.N, kv, thv, DEV).to(DT)
 
-        coeffs, conds, val_err = {}, {}, {}
+        coeffs, conds, val_err, val_err_u = {}, {}, {}, {}
         for M in range(1, MAX_M + 1):
             c, cond = fit(vf, kf, thf, uf, M)
             conds[M] = cond
@@ -150,44 +172,61 @@ def main():
                 continue
             coeffs[M] = c
             tv = born_terms(vv, kv, thv, M)
-            val_err[M] = float(rel(uv, apply(tv, c), uv.shape[0]).mean())
+            val_err_u[M] = float(rel(uv, apply(tv, c), uv.shape[0]).mean())
+            val_err[M] = float(rel_field(uv, apply(tv, c), psv,
+                                         uv.shape[0]).mean())
         M_sel = min(range(1, MAX_M + 1), key=lambda m: (val_err[m], m))
         if not np.isfinite(val_err[M_sel]):
             print("v=%.2f  no order passed conditioning" % vmax, flush=True)
             continue
 
         # ---- out-of-band consequence, on the manuscript's protocol ----
-        plateaus, ibs = {}, {}
+        plateaus, plateaus_u, ibs, ibs_u = {}, {}, {}, {}
         for f in C.F_TEST:
             d = D.sample_batch(N, 60000 + vi, DEV, vmax_lo=vmax, vmax_hi=vmax,
                                f_fixed=f)
             inc = P.incident_plane_wave(C.N, d["k"], d["theta"], DEV).to(DT)
-            uu = (d["psi"] - inc).to(DT)
+            ps = d["psi"].to(DT)
+            uu = (ps - inc).to(DT)
             tv = born_terms(d["v"], d["k"], d["theta"], MAX_M)
             for M in coeffs:
+                pred = apply(tv[:M], coeffs[M])
+                plateaus_u.setdefault(M, []).append(
+                    (f, float(rel(uu, pred, N).mean())))
                 plateaus.setdefault(M, []).append(
-                    (f, float(rel(uu, apply(tv[:M], coeffs[M]), N).mean())))
+                    (f, float(rel_field(uu, pred, ps, N).mean())))
         d = D.sample_batch(N, 70000 + vi, DEV, f_lo=1.0, f_hi=4.0,
                            vmax_lo=vmax, vmax_hi=vmax)
         inc = P.incident_plane_wave(C.N, d["k"], d["theta"], DEV).to(DT)
-        uu = (d["psi"] - inc).to(DT)
+        ps = d["psi"].to(DT)
+        uu = (ps - inc).to(DT)
         tv = born_terms(d["v"], d["k"], d["theta"], MAX_M)
         for M in coeffs:
-            ibs[M] = float(rel(uu, apply(tv[:M], coeffs[M]), N).mean())
+            pred = apply(tv[:M], coeffs[M])
+            ibs_u[M] = float(rel(uu, pred, N).mean())
+            ibs[M] = float(rel_field(uu, pred, ps, N).mean())
 
         def plat(M):
             return float(np.mean([e for f, e in plateaus[M] if f >= 6.0]))
 
         M_or = min(coeffs, key=lambda m: plat(m))
+        def plat_u(M):
+            return float(np.mean([e for f, e in plateaus_u[M] if f >= 6.0]))
+
         out["arms"]["%.2f" % vmax] = dict(
             val_err={str(m): val_err[m] for m in sorted(val_err)},
+            val_err_u={str(m): val_err_u[m] for m in sorted(val_err_u)},
             cond={str(m): conds[m] for m in sorted(conds)},
             in_band={str(m): ibs[m] for m in sorted(ibs)},
+            in_band_u={str(m): ibs_u[m] for m in sorted(ibs_u)},
             plateau={str(m): plat(m) for m in sorted(coeffs)},
+            plateau_u={str(m): plat_u(m) for m in sorted(coeffs)},
             M_sel=M_sel, M_oracle=M_or,
             plateau_sel=plat(M_sel), plateau_oracle=plat(M_or),
+            plateau_sel_u=plat_u(M_sel), plateau_oracle_u=plat_u(M_or),
             plateau_m2=plat(2) if 2 in coeffs else None,
-            in_band_sel=ibs[M_sel])
+            plateau_m2_u=plat_u(2) if 2 in coeffs else None,
+            in_band_sel=ibs[M_sel], in_band_sel_u=ibs_u[M_sel])
         print("v=%.2f  M_sel=%d (val %.4f) -> plateau %.4f | M_oracle=%d -> "
               "%.4f | M=2 -> %.4f | in-band(M_sel) %.4f"
               % (vmax, M_sel, val_err[M_sel], plat(M_sel), M_or, plat(M_or),

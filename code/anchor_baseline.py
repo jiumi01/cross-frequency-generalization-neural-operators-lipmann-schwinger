@@ -49,9 +49,20 @@ def born_pair(v, k, th):
     return D.anchor_terms(v, k, th)
 
 
-def rel(a, b):
+def rel(a, b, field=None):
+    """Relative L2 error, on the manuscript's denominator by default.
+
+    eq. (5) of the main text divides by ||psi||, not by the reference scattered
+    field: a predictor that returns u is scored as ||u_hat-u||/||psi||.  Passing
+    `field` (the total field of the same cell) gives that; leaving it out keeps
+    the old ||u|| denominator, which this file used for every analytic row while
+    the trivial baseline two lines below was already scored as ||u||/||psi||.
+    The two differ by 5% at v_max=0.25 but by 57% at 0.50 and 81% at 1.00, so a
+    table mixing them is a cross-metric table.
+    """
     num = torch.linalg.norm((a - b).reshape(a.shape[0], -1), dim=1)
-    den = torch.linalg.norm(a.reshape(a.shape[0], -1), dim=1).clamp_min(1e-12)
+    ref = a if field is None else field
+    den = torch.linalg.norm(ref.reshape(ref.shape[0], -1), dim=1).clamp_min(1e-12)
     return (num / den).cpu().numpy()
 
 
@@ -109,7 +120,7 @@ def main():
             torch.complex128)
         uu = (d["psi"] - inc).to(torch.complex128)
         b1, b2 = born_pair(d["v"], d["k"], d["theta"])
-        e = rel(uu, a * b1 + b * b2)
+        e = rel(uu, a * b1 + b * b2, d["psi"].to(torch.complex128))
         ib_rows.append(float(e.mean()))
         for fi, f in enumerate(C.F_TEST):
             d = D.sample_batch(N, 60000 + vi, DEV, vmax_lo=vmax, vmax_hi=vmax,
@@ -119,14 +130,14 @@ def main():
             uu = (d["psi"] - inc).to(torch.complex128)
             b1, b2 = born_pair(d["v"], d["k"], d["theta"])
             psi = d["psi"].to(torch.complex128)
-            anch = rel(uu, a * b1 + b * b2)                 # anchored
+            anch = rel(uu, a * b1 + b * b2, psi)            # anchored
             # trivial: a predictor that returns the incident field scores
             # ||u|| / ||psi||, the error the trained plateau lands on
             nu = torch.linalg.norm(uu.reshape(N, -1), dim=1)
             npsi = torch.linalg.norm(psi.reshape(N, -1), dim=1).clamp_min(1e-12)
             triv = (nu / npsi).cpu().numpy()
-            born1 = rel(uu, b1)                             # raw order-1 Born
-            born2 = rel(uu, b1 + b2)                        # raw order-2 Born
+            born1 = rel(uu, b1, psi)                        # raw order-1 Born
+            born2 = rel(uu, b1 + b2, psi)                   # raw order-2 Born
             rows.append(dict(f=f, mean=float(anch.mean()),
                              std=float(anch.std()),
                              sem=float(anch.std() / np.sqrt(N))))
