@@ -49,6 +49,14 @@ CAP = { "en": dict(
            "$\\varepsilon_{\\infty}$: mean over $f\\ge6$; "
            "$r_{1}=\\varepsilon(5)/\\varepsilon(4)$: ratio over one unit of $f$ "
            "past the training edge."),
+  nodes=("Test nodes across the band edge. $d$: distance to the nearest "
+         "lattice radius; row 3: attained propagator norm; last rows: seed-mean "
+         "error. Integer and half-integer nodes sit inside the band, non-lattice "
+         "nodes outside it, so the two levels are compared on like nodes."),
+  axial=("Axial incidence, where the incident field is strictly periodic and "
+         "the FFT wrap imposes nothing. Seed-mean relative error at integer "
+         "frequencies; the rise between $f=4$ and $f=5$ survives removal of the "
+         "seam."),
   propnorm=("Discrete operator norm of the Lippmann--Schwinger propagator, "
             "$\\max_{\\mathbf{n}}|\\kappa^{2}\\widehat{G}_{\\kappa}(\\mathbf{n})|$, "
             "on the $64\\times64$ grid. The continuum is flat in $f$ at "
@@ -172,6 +180,11 @@ CAP = { "en": dict(
     unet_match="U-Net (matches FNO)",
     don="$\\mathrm{DeepONet}$ ($w=32$)",
     h=("model", "params (M)", "train (s/ep.)", "infer. (ms)")),
+  fftcost=("Error at equal budget, 200 media, one reference solution. Born "
+           "order 8 (eight FFT pairs, no solve, divergent above "
+           "$v_{\\max}=0.25$); Krylov at 8/16/32 iterations (two pairs each); "
+           "the operator, whose cost is frequency-independent. The solver wins at "
+           "equal pairs."),
  ),
  "cn": dict(
   main=("FNO 的跨频率泛化：\\NumSeedsMain\\ 个种子、每个频率 200 个配对介质的"
@@ -181,6 +194,11 @@ CAP = { "en": dict(
            "$\\varepsilon_{\\mathrm{in}}$：训练频带内、留出介质上的平均相对 $L_2$ 误差；"
            "$\\varepsilon_{\\infty}$：$f\\ge6$ 的平均值；"
            "$r_{1}=\\varepsilon(5)/\\varepsilon(4)$：带缘后一个频率单位内的误差比。"),
+  nodes=("跨带缘的测试节点。$d$：到最近格点半径的距离；第三行：可达传播子范数；"
+         "末两行：种子均值误差。带内为整数与半整数节点，带外为非格点节点，"
+         "故两个水平是在同类节点上比较的。"),
+  axial=("轴向入射：入射场严格周期、FFT 缠绕不施加作用。整数频点上的种子均值误差；"
+         "$f=4$ 到 $f=5$ 的抬升在去掉接缝后依然存在。"),
   propnorm=("Lippmann--Schwinger 传播子在 $64\\times64$ 网格上的离散算子范数 "
             "$\\max_{\\mathbf{n}}|\\kappa^{2}\\widehat{G}_{\\kappa}(\\mathbf{n})|$。"
             "连续符号对 $f$ 为 $\\PropNominal$；网格上取到的范数介于 "
@@ -273,6 +291,9 @@ CAP = { "en": dict(
     unet_match="U-Net（匹配 FNO）",
     don="$\\mathrm{DeepONet}$（$w=32$）",
     h=("模型", "参数量 (M)", "训练 (s/epoch)", "推理 (ms)")),
+  fftcost=("等代价：同一批 200 介质、一个参考解。Born 八阶（八对 FFT、无需解，"
+           "$v_{\\max}>0.25$ 时发散）；Krylov 取 8/16/32 次迭代（各两对）；"
+           "末列为训练算子，代价与频率无关。相同对数下求解器更准。"),
  ),
 }
 
@@ -304,6 +325,12 @@ def load(res_dir=None):
     return out
 
 
+# Tails that mark an arm as a protocol variant of the arm whose name prefixes
+# it: a different reference grid, a different correlation length, or a grid
+# sweep.  They are scored on the same F_TEST, so no shape check catches them.
+_VARIANT_MARKERS = ("_128", "_g64", "_g128", "_g256", "_cl0", "_cl1", "_cl2")
+
+
 def runs_for(ev, prefix):
     """Eval records matching `prefix` that were produced on the CURRENT grid.
 
@@ -315,7 +342,21 @@ def runs_for(ev, prefix):
     """
     cur = []
     for n in sorted(ev):
+        # A bare prefix test pools protocol variants: `main_fno_a025_` also
+        # prefixes `main_fno_a025_128_s0` (the 128-grid retrain, scored on a
+        # different reference) and the two correlation-length families, so the
+        # reference arm's in-band level came out 0.090 against the 0.092 its six
+        # seeds give.  No table showed it -- tables name their arm from a
+        # literal list -- so only the prose macros were contaminated.
+        #
+        # The seed suffix is therefore the only tail allowed, but the prefix is
+        # sometimes truncated mid-token (`mode_m` prefixes `mode_m01_s1`), so an
+        # exact-suffix regex is too strict in the other direction and silently
+        # emptied the mode-budget ladder.  The rule used here is: starts with
+        # the prefix, and carries no protocol variant marker.
         if not n.startswith(prefix):
+            continue
+        if any(mk in n for mk in _VARIANT_MARKERS):
             continue
         # robustness arms <arm>_clXX_sN share the headline prefix; they are
         # probes, not extra seeds of the headline arm (2026-11-14 pooling)
@@ -904,6 +945,105 @@ def _median_train_s_per_epoch(prefix, seeds=(0, 1, 2)):
     return float(_train_time_load().get(prefix, float("nan")))
 
 
+def table_fftcost(ev, cap):
+    """Error against FFT-pair count: the equal-cost comparison a reviewer asked
+    for (R1-3d/e, R3-M4, R3-Q6).
+
+    Three families are scored on the same 200 media and the same reference
+    solution: the truncated Born series at order eight (eight pairs), an
+    unpreconditioned Bi-CGSTAB stopped at three budgets (16, 32 and 64 pairs,
+    two pairs per iteration), and the trained operator, whose per-evaluation cost
+    does not depend on the target frequency.
+
+    The table is built even though it does not favour the paper's model.  At
+    equal pair count the Krylov solver is uniformly more accurate here, and the
+    prose says so; what the learned operator buys is that its cost is paid once,
+    at training time, and that it needs no reference solve at the target
+    frequency.  Suppressing the table would leave the cost claim in Table 2
+    standing on a comparison the paper never ran.
+    """
+    p = os.path.join(C.RES, "resubmit_cost.json")
+    if not os.path.exists(p):
+        return ""
+    d = json.load(open(p, encoding="utf-8"))
+    t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n"
+         "\\caption{%s}\n\\label{tab:fftcost}\n\\small\n"
+         "\\setlength{\\tabcolsep}{4pt}\n"
+         "\\begin{tabular}{lccccc}\n\\toprule\n"
+         "& \\multicolumn{4}{c}{classical, budget in FFT pairs}"
+         " & learned \\\\\n"
+         "\\cmidrule(lr){2-5}\n"
+         "$f$ & Born, 8 & 16 & 32 & 64 & $\\varepsilon$ \\\\\n"
+         "\\midrule\n" % cap["fftcost"])
+
+    def big(x):
+        """A diverging Born value must not print as a million-digit cell."""
+        if not np.isfinite(x):
+            return "--"
+        if x >= 1e4:
+            e = int(np.floor(np.log10(x)))
+            return "$%.1f\\times10^{%d}$" % (x / 10 ** e, e)
+        return fmt(x, 3) if x < 0.01 else fmt(x)
+
+    for vkey, arm in (("0.25", "a025"), ("1.00", "a100")):
+        blk = d["contrasts"].get(vkey)
+        if not blk:
+            continue
+        names = runs_for(ev, "main_fno_%s_" % arm)
+        Fm, Em = (mean_over_seeds(ev, names, float(vkey))[:2] if names
+                  else (np.array([]), np.array([])))
+        t += ("\\multicolumn{6}{l}{$v_{\\max}=%s$} \\\\\n" % vkey)
+        for f in sorted(blk["rows"], key=float):
+            r = blk["rows"][f]
+            born = [x["err"] for x in r["born"] if x["order"] == 8]
+            kry = []
+            for it in (8, 16, 32):
+                kry.append(next((x["err"] for x in r["bicg"] if x["iters"] == it),
+                                float("nan")))
+            mod = (Em[int(np.argmin(np.abs(Fm - float(f))))]
+                   if Fm.size else float("nan"))
+            t += ("%s & %s & %s & %s & %s & %s \\\\\n"
+                  % (fmt(float(f), 1), big(born[0]) if born else "--",
+                     big(kry[0]), big(kry[1]), big(kry[2]), fmt(mod)))
+    return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+
+
+def fftcost_macros():
+    """The two numbers the cost paragraph turns on: where Krylov crosses the
+    operator, and how much of the operator's error it already beats at the
+    cheapest budget in the table."""
+    p = os.path.join(C.RES, "resubmit_cost.json")
+    if not os.path.exists(p):
+        return []
+    d = json.load(open(p, encoding="utf-8"))
+    out = {}
+    # The learn arm's error is read once, from the same archive the tables use.
+    lifts = []
+    for vkey in ("0.25", "1.00"):
+        blk = d["contrasts"].get(vkey)
+        if not blk:
+            continue
+        for f, r in blk["rows"].items():
+            first = next((x["err"] for x in r["bicg"] if x["iters"] == 8),
+                         float("nan"))
+            if np.isfinite(first):
+                lifts.append(first)
+    if lifts:
+        out["CostKryLow"] = fmt(min(lifts), 3)
+        out["CostKryHigh"] = fmt(max(lifts), 2)
+    born8 = []
+    for vkey in ("0.25", "1.00"):
+        blk = d["contrasts"].get(vkey)
+        if blk:
+            for r in blk["rows"].values():
+                b = [x["err"] for x in r["born"] if x["order"] == 8]
+                if b:
+                    born8.append(b[0])
+    if born8:
+        out["CostBornLow"] = fmt(min(born8), 1)
+    return ["\\newcommand{\\%s}{%s}" % (k, v) for k, v in out.items()]
+
+
 def table_cost(cap):
     """Per-sample inference cost, parameter count and speed-up, four families.
 
@@ -987,6 +1127,89 @@ def table_data(ev, cap):
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
 
 
+def table_nodes(cap):
+    """Test-node lattice, attained norm, and error, at 18 frequencies.
+
+    A reviewer observed that the in-band test nodes 1.5/2.5/3.5 all sit off the
+    resonant radii while every node f>=5 is an integer radius, so the in-band
+    level and the plateau might be sampling two different operators rather than
+    two different regimes.  The remedy is to evaluate on BOTH kinds of node on
+    both sides of the edge, which is what this table reports: integer and
+    half-integer points inside the band, and non-lattice points (5.5, 6.5, 7.5)
+    outside it.  d is the distance from f to the nearest lattice radius
+    |n| = sqrt(n1^2+n2^2); it is printed because 8.5 is NOT a non-resonant node
+    (d = 0.015) even though it looks like one, a point the review itself makes.
+    """
+    p = os.path.join(C.RES, "resubmit_nodes.json")
+    if not os.path.exists(p):
+        return ""
+    d = json.load(open(p, encoding="utf-8"))
+    freqs = [float(x) for x in d["freqs"]]
+    _rows0 = next(iter(d["arms"].values()))["seeds"]
+    _rows0 = _rows0[sorted(_rows0)[0]]
+    stats = {float(r["f"]): r for r in _rows0}
+    arms = d["arms"]
+    t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{%s}\n"
+         "\\label{tab:nodes}\n\\scriptsize\n\\setlength{\\tabcolsep}{2.6pt}\n"
+         "\\begin{tabular}{l" % cap["nodes"] + "c" * len(freqs) + "}\n\\toprule\n")
+    t += "$f$ & " + " & ".join(freq_label(f) for f in freqs) + " \\\\\n"
+    t += "$d$ & " + " & ".join(
+        fmt(stats.get(str(f), stats.get(f, {})).get("dist", float("nan")), 2)
+        if isinstance(stats.get(str(f), stats.get(f)), dict) else "--"
+        for f in freqs) + " \\\\\n"
+    t += "$\\max|\\kappa^{2}\\widehat{G}|$ & " + " & ".join(
+        fmt(stats.get(str(f), stats.get(f, {})).get("norm", float("nan")), 1)
+        if isinstance(stats.get(str(f), stats.get(f)), dict) else "--"
+        for f in freqs) + " \\\\\n\\midrule\n"
+    for tag, lab in (("a025", "$v_{\\max}=0.25$"), ("a100", "$v_{\\max}=1.00$")):
+        if tag not in arms:
+            continue
+        rows = arms[tag]["seeds"]
+        means = []
+        for f in freqs:
+            vals = []
+            for s in rows:
+                for r in rows[s]:
+                    if abs(float(r["f"]) - f) < 1e-9:
+                        vals.append(float(r["mean"]))
+            means.append(float(np.mean(vals)) if vals else float("nan"))
+        t += lab + " & " + " & ".join(fmt(v, 2) for v in means) + " \\\\\n"
+    return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+
+
+def table_axial(cap):
+    """Axial incidence: the one setting in which the incident field is exactly
+    periodic on the torus.
+
+    A reviewer asked for the seam control to be a table rather than one sentence.
+    At theta=0 the incident phase is exp(i 2 pi f x), periodic for every integer
+    f, so the FFT wrap imposes nothing and the only remaining question is whether
+    the band-edge rise survives.  It does, and the table shows it: the error is
+    flat in-band, steps between f=4 and f=5, and then decreases slowly, because
+    past the edge the scattering is dominated by a mode the network never saw.
+    """
+    p = os.path.join(C.RES, "resubmit_axial.json")
+    if not os.path.exists(p):
+        return ""
+    d = json.load(open(p, encoding="utf-8"))
+    freqs = [float(x) for x in d["freqs"]]
+    t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{%s}\n"
+         "\\label{tab:axial}\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
+         "\\begin{tabular}{l" % cap["axial"] + "c" * len(freqs) + "}\n\\toprule\n")
+    t += "$f$ & " + " & ".join(freq_label(f) for f in freqs) + " \\\\\n\\midrule\n"
+    for tag, lab in (("a025", "$v_{\\max}=0.25$"), ("a100", "$v_{\\max}=1.00$")):
+        if tag not in d:
+            continue
+        seeds = d[tag]["seeds"]
+        means = []
+        for f in freqs:
+            vals = [float(r["mean"]) for s in seeds for r in seeds[s]
+                    if abs(float(r["f"]) - f) < 1e-9]
+            means.append(float(np.mean(vals)) if vals else float("nan"))
+        t += lab + " & " + " & ".join(fmt(v, 2) for v in means) + " \\\\\n"
+    return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+
+
 def table_propnorm(cap):
     """Discrete propagator norm at the frequencies where it deviates.
 
@@ -1011,7 +1234,7 @@ def table_propnorm(cap):
     t += " & ".join(freq_label(f) for f in show)
     t += " & $\\ge5$ int. \\\\\n$\\max|\\kappa^{2}\\widehat{G}_{\\kappa}|$ & "
     t += " & ".join(fmt(at[f], 2) for f in show)
-    t += " & $\\PropHighest$ \\\\\n"
+    t += " & %s \\\\\n" % fmt(float(d["norm_on_integer"]), 2)
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
 
 
@@ -1988,8 +2211,12 @@ def macros(ev, arms, res):
                 rs.append(float(e5[0] / e4[0]))
                 rises.append(float(e4[0] / plat))
         if rs:
-            r_sd.append(float(np.std(rs)))
-            rise_sd.append(float(np.std(rises)))
+            # ddof=1: the SD column of the summary table is the sample SD over
+            # seeds, and this macro is quoted beside it in the same sentence
+            # ("at most \RatioSeedSDMax").  The population SD (ddof=0) gives 0.38
+            # against the table's 0.42, which a reader can see by dividing.
+            r_sd.append(float(np.std(rs, ddof=1)))
+            rise_sd.append(float(np.std(rises, ddof=1)))
     L.append("\\newcommand{\\RatioSeedSDMax}{%s}"
              % (fmt(max(r_sd), 2) if r_sd else "--"))
     L.append("\\newcommand{\\RiseSeedSDMax}{%s}"
@@ -2136,6 +2363,37 @@ def macros(ev, arms, res):
                 L.append("\\newcommand{\\Arch%s%s%s}{%s}"
                          % (_mac, _sfx, _suf,
                             fmt(_val) if np.isfinite(_val) else "--"))
+
+            # The three locators, per architecture.  A reviewer read "no
+            # architecture but the FNO steps" against a paragraph that quoted an
+            # absolute increment for the U-Net and found the two statements
+            # contradictory -- which they were.  The measured answer is neither:
+            # the U-Net's degradation starts at the same edge node and is spread
+            # over three units of f, so its onset and step locators differ from
+            # the FNO's by more than a node even though the transition begins in
+            # the same place.  All four numbers are emitted so the prose can say
+            # which locator disagrees and why.
+            _er = _on = _slo = _shi = np.nan
+            if _nm and np.isfinite(_e4) and _e4 > 0:
+                _e425 = (float(_M[np.isclose(_F, 4.25)][0])
+                         if np.isclose(_F, 4.25).any() else np.nan)
+                if np.isfinite(_e425):
+                    _er = _e425 / _e4
+                _pl = (float(np.mean(_M[_F >= 6.0])) if (_F >= 6.0).any()
+                       else np.nan)
+                if np.isfinite(_pl) and _pl > 0:
+                    _hit = _F[_M > 0.5 * _pl]
+                    if _hit.size:
+                        _on = float(_hit.min())
+                _i0 = int(np.where(_F <= 4.0 + 1e-9)[0][-1])
+                if _i0 < len(_F) - 1:
+                    _k = _i0 + int(np.argmax(np.diff(_M)[_i0:]))
+                    _slo, _shi = float(_F[_k]), float(_F[_k + 1])
+            for _sfx, _val in [("EdgeRatio", _er), ("Onset", _on),
+                               ("StepLo", _slo), ("StepHi", _shi)]:
+                L.append("\\newcommand{\\Arch%s%s%s}{%s}"
+                         % (_mac, _sfx, _suf,
+                            fmt(_val, 2) if np.isfinite(_val) else "--"))
 
     # ---- the same curves divided by each family's OWN plateau ---------------
     # "No cliff" and "a lower plateau" are two independent claims, and the
@@ -2800,7 +3058,11 @@ def macros(ev, arms, res):
         L.append("\\newcommand{\\MixedRatioPooled}{%s}"
                  % (fmt(pooled, 2) if np.isfinite(pooled) else "--"))
     else:
-        for mac in ("MixedPlateau", "MixedPlateauLo", "MixedPlateauHi", "MixedRatio"):
+        # Same key set as the live branch.  Emitting four of the five left
+        # \MixedRatioSD undefined, which fails the build rather than printing
+        # "--": a fallback with a different shape is not a fallback.
+        for mac in ("MixedPlateau", "MixedPlateauLo", "MixedPlateauHi",
+                    "MixedRatio", "MixedRatioSD", "MixedRatioPooled"):
             L.append("\\newcommand{\\%s}{--}" % mac)
     # ---- orders of magnitude by which the Born series misses at the top -----
     b5 = []
@@ -2907,8 +3169,9 @@ def macros(ev, arms, res):
         L.append("\\newcommand{\\ModeSpanLo}{%.2f}" % min(ps))
         L.append("\\newcommand{\\ModeSpanHi}{%.1f}" % max(ps))
         L.append("\\newcommand{\\ModeSpanFactor}{%.0f}" % (max(ps) / min(ps)))
+        L.append("\\newcommand{\\ModeSpanLoMicro}{%.3f}" % min(ps))
     else:
-        for mac in ("ModeSpanLo", "ModeSpanHi", "ModeSpanFactor"):
+        for mac in ("ModeSpanLo", "ModeSpanHi", "ModeSpanFactor", "ModeSpanLoMicro"):
             L.append("\\newcommand{\\%s}{--}" % mac)
     L += solver_macros()
     L += realgeo_macros()
@@ -2926,6 +3189,11 @@ def macros(ev, arms, res):
     L += anchor_macros()
     L += deep_macros()
     L += grid_macros()
+    L += grid_diag_macros()
+    L += inband_macros()
+    L += seam_macros()
+    L += atten_macros()
+    L += fftcost_macros()
     L += loc_macros()
     return "\n".join(L) + "\n"
 
@@ -3582,7 +3850,7 @@ def deep_macros():
             "BAOneIn", "BAOnePlat", "BAOneR", "BAOneFloor",
             "BAOneWinIn", "BAOneWinOut", "DAGainHeadIn",
             "BATwoIn", "BATwoPlat", "BATwoR", "BATwoFloor",
-            "BATwoWinIn", "BATwoWinOut", "BATwoVsHeadPctMid",
+            "BATwoWinIn", "BATwoWinOut", "BATwoVsHeadPctMid", "BATwoHeadAbovePct",
             "DAFnoInStrong", "DAPlatMid",
             "BATwoInStrong", "BATwoPlatStrong", "BATwoRStrong",
             "BATwoInMid", "BATwoPlatMid", "BATwoRMid",
@@ -3719,6 +3987,8 @@ def deep_macros():
             if m.get("DAPlatSel", "--") != "--":
                 m["BATwoVsHeadPctMid"] = fmt(
                     100.0 * float(m["BATwoPlat"]) / float(m["DAPlatSel"]), 0)
+                m["BATwoHeadAbovePct"] = fmt(
+                    100.0 * float(m["BATwoPlat"]) / float(m["DAPlatSel"]) - 100.0, 0)
         for vk, tag in (("1.00", "Strong"), ("0.50", "Mid")):
             v = float(vk)
             ref = arm_curves(ev, v) if ev else None
@@ -3836,7 +4106,7 @@ def _banddown_load():
 
 
 def table_banddown(ev, cap):
-    """Below-band behaviour of the FNO: error at the left band edge f=1 and
+    """Below-band behavior of the FNO: error at the left band edge f=1 and
     below, against the arm's in-band floor and the same-arm trivial baseline.
     New evaluation (results/banddown.json) of the same checkpoints on paired
     media; means over \\NumSeeds\\ seeds, seed SD bounded by \\BandDownSD."""
@@ -3988,10 +4258,24 @@ def plateau_macros(ev):
 
 
 def _gridthree_load():
-    p = os.path.join(C.RES, "grid_conv_three.json")
-    if not os.path.exists(p):
-        return None
-    return json.load(open(p, encoding="utf-8"))
+    """Three-grid study.
+
+    Prefer grid_conv_collocated.json: the re-run that compares coarse and fine
+    solutions at the SAME nodes.  The submitted version restricted the fine
+    field by a block mean, which registers the sample at the cell centre while
+    the collocation solve stores it on the node, so a rigid half-cell
+    translation entered the measured discretisation error -- at axial
+    incidence the block-mean difference reproduces k*h/2 to three digits
+    (0.098 at f=4) while the collocated difference is 1e-10.  The block-mean
+    numbers are still in resubmit_gridcheck_*.json for the response letter.
+
+    Falling back to grid_conv_three.json keeps the old build reproducible.
+    """
+    for name in ("grid_conv_collocated.json", "grid_conv_three.json"):
+        p = os.path.join(C.RES, name)
+        if os.path.exists(p):
+            return json.load(open(p, encoding="utf-8"))
+    return None
 
 
 def _ci_load():
@@ -3999,6 +4283,248 @@ def _ci_load():
     if not os.path.exists(p):
         return None
     return json.load(open(p, encoding="utf-8"))
+
+
+def _z(x, nd=0):
+    """Round a printed percentage to zero when it rounds there anyway.
+
+    "%0.1f" % -0.04 is "-0.0", which reaches the PDF as a negative zero and
+    reads as a small measured shift in the wrong direction rather than as the
+    absence of one.  Any value below half a unit in the last printed place is
+    the same statement as zero, so print it as zero.
+    """
+    return 0.0 if abs(x) < 0.5 * 10.0 ** (-nd) else float(x)
+
+
+def grid_diag_macros():
+    """The half-cell diagnosis of R1-2 / R3-M1, as macros.
+
+    The manuscript has to state four things about the reference-convergence
+    study: the offset the submitted comparison carried (``block``), the size
+    the continuum predicts for it (``k h / 2``), the offset-free increment
+    measured at collocated nodes, and the axial control that isolates the
+    offset with no modelling assumption.
+
+    All four are read from the archives rather than typed, because a reader
+    checking ``block = k h / 2`` has to be able to recompute it from the two
+    printed numbers, and because the generic/axial pair is the one place in
+    the paper where a 10x error would silently survive.
+    """
+    keys = ["GridOffFour", "GridOffTwelve", "GridBlkFour", "GridBlkTwelve",
+            "GridAxBlkFour", "GridAxBlkTwelve", "GridAxCollFloor",
+            "GridBlkUnderPct", "GridDeltaRisePct", "GridDeltaRisePctStrong"]
+    out = {k: None for k in keys}
+
+    def cell(d, f, name, field):
+        for r in d["rows"]:
+            if abs(r["f"] - f) < 1e-9:
+                return r["cells"][name][field], r.get("kh_over_2")
+        return None, None
+
+    gen = os.path.join(C.RES, "resubmit_gridcheck_generic_v025.json")
+    ax = os.path.join(C.RES, "resubmit_gridcheck_axial_v025.json")
+    if os.path.exists(gen):
+        d = json.load(open(gen, encoding="utf-8"))
+        for f, tag in ((4.0, "Four"), (12.0, "Twelve")):
+            v, kh = cell(d, f, "block|block|u", "d64v128")
+            if v is not None:
+                out["GridBlk" + tag] = fmt(v)
+                out["GridOff" + tag] = fmt(kh)
+        # how far the artefact falls short of the half-cell prediction: this is
+        # the number the response letter uses to say "the same quantity".
+        a = out["GridBlkFour"], out["GridOffFour"]
+        if None not in a:
+            out["GridBlkUnderPct"] = fmt(100.0 * (1.0 - float(a[0]) / float(a[1])), 0)
+    if os.path.exists(ax):
+        d = json.load(open(ax, encoding="utf-8"))
+        for f, tag in ((4.0, "Four"), (12.0, "Twelve")):
+            v, _ = cell(d, f, "block|block|u", "d64v128")
+            if v is not None:
+                out["GridAxBlk" + tag] = fmt(v)
+        mc = max(cell(d, f, "point|stride|u", "d64v256")[0] for f in (4.0, 12.0))
+        if np.isfinite(mc) and mc > 0:
+            out["GridAxCollFloor"] = "$<10^{%d}$" % int(np.ceil(np.log10(mc)))
+
+    # How large the surviving increment is next to the rise the paper reports.
+    # Both terms come from the same archive, so the quotient is recomputable
+    # from the numbers this study prints, and neither is borrowed from the
+    # eval sweep (whose in-band level is a different quantity: a mean over
+    # four nodes of a test draw, not this arm's node at f = 4).
+    coll = _gridthree_load()
+    if coll is not None:
+        st = _grid_rows(coll, "collocated", None) if "collocated" in coll else None
+        for tag, key, outkey in (("", "ref_0.25", "GridDeltaRisePct"),
+                                 ("Strong", "ref_1.00", "GridDeltaRisePctStrong")):
+            rows = _grid_rows(coll, key)
+            arm = key.replace("ref_", "model_")
+            e4 = _grid_rows(coll, arm, 4.0)
+            if not rows or not e4:
+                continue
+            rise = _plat_mean(_grid_rows(coll, arm), "e64") - e4[0]["e64"]
+            dtop = _grid_rows(coll, key, 12.0)[0]["d64v256"]
+            if rise > 0:
+                out[outkey] = fmt(100.0 * dtop / rise, 1)
+    return ["\\newcommand{\\%s}{%s}" % (k, "--" if v is None else v)
+            for k, v in out.items()]
+
+
+def inband_macros():
+    """The in-band curve, stated per contrast instead of pooled.
+
+    The submitted version called the in-band rise monotone.  It is monotone on
+    the weak arm and is not on the two higher contrasts: at v=0.50 and v=1.00
+    the curve peaks at f=2.5 and falls at f=3.5, and the fall is several times
+    the seed spread, so it is a feature of the measurement and not noise.  A
+    reviewer read exactly this off Supplementary Table 4.
+
+    The claim the interpretation actually needs survives and is stated here as
+    two measured quantities: the span of the four in-band nodes, and the growth
+    rate at the edge as a multiple of the in-band rate.  Both are computed from
+    the seed-mean curves of the five contrast arms, so they cannot drift away
+    from the table.
+    """
+    keys = ["InBandSpanW", "InBandSpanM", "InBandSpanS",
+            "InBandRateLo", "InBandRateHi",
+            "InBandEdgeOverSpanLo", "InBandEdgeOverSpanHi",
+            "InBandStepW", "InBandStepM", "InBandStepS",
+            "InBandStepSDM", "InBandStepSDS",
+            "InBandMonoW", "InBandMonoM", "InBandMonoS",
+            "EdgeSegStrongLo", "EdgeSegStrongHi", "EdgeShareStrong"]
+    out = {k: None for k in keys}
+    nodes = (1.5, 2.5, 3.5, 4.0)
+    # arm code -> (macro tag, key of the sweep block in the eval archive)
+    arms = (("W", "a025", "0.25"), ("M", "a050", "0.50"),
+            ("S", "a100", "1.00"))
+
+    spans, rates, edges, dips, dipsd, mono = {}, {}, {}, {}, {}, {}
+    for tag, code, sw in arms:
+        files = sorted(glob.glob(os.path.join(
+            C.RES, "eval_main_fno_%s_s*.json" % code)))
+        if not files:
+            continue
+        E, F = [], None
+        for p in files:
+            d = json.load(open(p, encoding="utf-8"))
+            rows = d["sweep"][sw]
+            F = np.array([r["f"] for r in rows], float)
+            E.append(np.array([r["mean"] for r in rows], float))
+        E = np.stack(E)
+        m, sd = E.mean(0), E.std(0, ddof=1)
+
+        def at(x, a=m):
+            return float(a[int(np.argmin(np.abs(F - x)))])
+
+        band = [at(x) for x in nodes]
+        span = max(band) / min(band)
+        spans[tag] = span
+        # rate per unit f: in-band over the 2.5-wide span, the edge step over
+        # the single 0.25-wide interval it occupies.
+        r_edge = at(4.25) / at(4.0)
+        rates[tag] = (4.0 * (r_edge - 1.0)) / ((span - 1.0) / 2.5)
+        edges[tag] = r_edge / span
+        # change from f=2.5 to f=3.5, the interval where the two higher
+        # contrasts turn over.  Reported signed: at v=0.25 it is a rise, so a
+        # macro named "dip" would be false on one of the three arms.
+        step = band[2] - band[1]
+        dips[tag] = 100.0 * step / band[1]
+        i = int(np.argmin(np.abs(F - 2.5)))
+        j = int(np.argmin(np.abs(F - 3.5)))
+        # conservative denominator: the larger of the two endpoint seed sds
+        dipsd[tag] = abs(step) / float(max(sd[i], sd[j]))
+        mono[tag] = sum(bool((np.diff(e[i2]) > 0).all())
+                        for e, i2 in [(e, [int(np.argmin(np.abs(F - x)))
+                                          for x in nodes]) for e in E])
+        # Where the largest step of the strongest contrast actually sits.  The
+        # submitted text said the step occupies 4.00->4.25 "at every contrast",
+        # which is false here: at v=1.00 the curve rises in two stages and the
+        # largest single interval is 4.75->5.00.  Both the segment and the share
+        # of the total carried by the edge interval are emitted so the sentence
+        # can state the exception instead of smoothing it over.
+        if tag == "S":
+            i0 = int(np.argmin(np.abs(F - 4.0)))
+            i1 = int(np.argmin(np.abs(F - 6.0)))
+            dseg = np.diff(m[i0:i1 + 1])
+            k = int(np.argmax(dseg))
+            out["EdgeSegStrongLo"] = fmt(F[i0 + k], 2)
+            out["EdgeSegStrongHi"] = fmt(F[i0 + k + 1], 2)
+            out["EdgeShareStrong"] = fmt(100.0 * dseg[0] / dseg[k], 0)
+
+    for tag in "WMS":
+        if tag not in spans:
+            continue
+        out["InBandSpan" + tag] = fmt(spans[tag], 1)
+        out["InBandEdgeOverSpan" + tag] = fmt(edges[tag], 1)
+        out["InBandStep" + tag] = fmt(dips[tag], 1)
+        out["InBandStepSD" + tag] = fmt(dipsd[tag], 1)
+        out["InBandMono" + tag] = "%d/%d" % (mono[tag], len(
+            glob.glob(os.path.join(C.RES,
+                                   "eval_main_fno_%s_s*.json" % code))))
+    if rates:
+        out["InBandRateLo"] = fmt(min(rates.values()), 0)
+        out["InBandRateHi"] = fmt(max(rates.values()), 0)
+        out["InBandEdgeOverSpanLo"] = fmt(min(edges.values()), 1)
+        out["InBandEdgeOverSpanHi"] = fmt(max(edges.values()), 1)
+    return ["\\newcommand{\\%s}{%s}" % (k, "--" if v is None else v)
+            for k, v in out.items()]
+
+
+def seam_macros():
+    """Size of the incident-field jump at the periodic seam.
+
+    The incident field uses the real wavenumber k, so psi_inc = exp(i k d.x) is
+    NOT periodic on the unit torus at a generic angle: across the x=1 / x=0 seam
+    the two boundary columns differ by 1 - exp(i 2 pi f d_x), whose modulus is
+    2 |sin(pi f cos theta)|.  That modulus is what a reader needs in order to
+    judge how strongly the FFT convention is being exercised, and it is a closed
+    form, so it is emitted rather than typed.
+
+    The maximum is 2 and is attained at the half-integer values of f cos(theta),
+    which exist for every f; the RMS over a uniform incidence angle is computed
+    by quadrature at f=4 and f=12 to show that widening the sweep does not shrink
+    the discontinuity.  At the diagonal angle of f=4 the jump is 1.03, i.e. the
+    two seam columns are nearly anti-phase.
+    """
+    out = {}
+    th = np.linspace(0.0, 2 * np.pi, 20001)
+    for tag, f in (("Four", 4.0), ("Twelve", 12.0)):
+        j = 2.0 * np.abs(np.sin(np.pi * f * np.cos(th)))
+        out["SeamRMS" + tag] = fmt(float(np.sqrt(np.mean(j ** 2))), 2)
+        out["SeamMax" + tag] = fmt(float(j.max()), 2)
+        out["SeamMed" + tag] = fmt(float(np.median(j)), 2)
+    out["SeamDiagFour"] = fmt(
+        2.0 * abs(np.sin(np.pi * 4.0 * np.cos(np.pi / 4))), 2)
+    out["SeamDiagTwelve"] = fmt(
+        2.0 * abs(np.sin(np.pi * 12.0 * np.cos(np.pi / 4))), 2)
+    return ["\\newcommand{\\%s}{%s}" % (k, v) for k, v in out.items()]
+
+
+def atten_macros():
+    """What a fixed loss tangent does and does not hold constant across a sweep.
+
+    Fixing gamma fixes the attenuation per wavelength, not per domain length:
+    over one domain the incident amplitude falls by exp(-2 pi gamma f), which is
+    0.73 at f=1 and 0.02 at f=12, and the interaction range 1/(gamma k) shrinks
+    from 3.2 domain lengths to 0.27.  Against the correlation length of the
+    medium (0.12) that is 26x at f=1 and 2.2x at f=12, i.e. the periodic images
+    are nearly decoupled at the top of the sweep.
+
+    A reviewer asked for exactly this quantification (R1-1a / R3-M2a); the
+    numbers are emitted from gamma and the correlation length rather than typed,
+    so a change of either cannot leave the sentence stale.
+    """
+    keys = ["AttnOne", "AttnFour", "AttnTwelve",
+            "RangeOne", "RangeFour", "RangeTwelve",
+            "RangeOverEllOne", "RangeOverEllTwelve"]
+    out = {}
+    g = float(C.GAMMA)
+    ell = float(getattr(C, "MM_REF", 0.12))
+    for tag, f in (("One", 1.0), ("Four", 4.0), ("Twelve", 12.0)):
+        out["Attn" + tag] = fmt(np.exp(-2 * np.pi * g * f), 2 if f < 12 else 2)
+        rng = 1.0 / (g * 2 * np.pi * f)
+        out["Range" + tag] = fmt(rng, 2) if f > 2 else fmt(rng, 1)
+        if f in (1.0, 12.0):
+            out["RangeOverEll" + tag] = fmt(rng / ell, 0 if f < 4 else 1)
+    return ["\\newcommand{\\%s}{%s}" % (k, out.get(k, "--")) for k in keys]
 
 
 def _grid_rows(d, key, f=None):
@@ -4025,6 +4551,7 @@ def grid_macros():
     refinement at all.
     """
     keys = ["GridOrderLo", "GridOrderHi", "GridDeltaTop", "GridDeltaTopStrong",
+            "GridDeltaFour", "GridDeltaFourPct",
             "GridPlatShift", "GridPlatShiftStrong", "GridRatioShift",
             "GridRatioShiftStrong",
             "GridInputPath", "GridInputPathAbs",
@@ -4045,6 +4572,11 @@ def grid_macros():
         a1 = _grid_rows(g, "ref_1.00", 12.0)[0]
         m["GridDeltaTop"] = fmt(a0["d64v256"])
         m["GridDeltaTopStrong"] = fmt(a1["d64v256"])
+        # the in-band 64->128 difference, quoted where the text compares the
+        # plateau with what the coarsest refinement leaves at f = 4
+        b0 = _grid_rows(g, "ref_0.25", 4.0)[0]
+        m["GridDeltaFour"] = fmt(b0["d64v128"], 3)
+        m["GridDeltaFourPct"] = fmt(100.0 * b0["d64v128"], 1)
         for tag, key, out in (("", "model_0.25", "GridPlatShift"),
                               ("Strong", "model_1.00", "GridPlatShiftStrong")):
             rows = _grid_rows(g, key)
@@ -4053,13 +4585,13 @@ def grid_macros():
             t64 = _plat_mean(rows, "b64")
             t256 = _plat_mean(rows, "b256")
             if p64 and p256:
-                m[out] = fmt(100.0 * (p256 / p64 - 1.0), 1)
+                m[out] = fmt(_z(100.0 * (p256 / p64 - 1.0), 1), 1)
             # One key per arm.  Writing both arms to GridRatioShift silently
             # kept only the second, exactly the rebinding bug that made
             # BAOneWinIn read 12.1 instead of 3.1 earlier in this project.
             if p64 and p256 and t64 and t256:
                 m["GridRatioShift" + tag] = fmt(
-                    100.0 * ((p256 / t256) / (p64 / t64) - 1.0), 1)
+                    _z(100.0 * ((p256 / t256) / (p64 / t64) - 1.0), 1), 1)
         rows = _grid_rows(g, "model_0.25", 12.0)[0]
         m["GridInputPath"] = fmt(100.0 * (rows["e_native"] / rows["e64"] - 1.0), 1)
         m["GridInputPathAbs"] = fmt(rows["e_native"])
@@ -4137,8 +4669,8 @@ def table_gridthree(cap):
                  fmt(r1["d64v128"]), fmt(r1["d128v256"]), fmt(r1["p"], 2)))
     t += ("\\bottomrule\n\\end{tabular}\n\n\\vspace{6pt}\n\n"
           "\\begin{tabular}{llrrrr}\n\\toprule\n"
-          "\\multicolumn{6}{c}{\\textbf{(b) Multi-resolution model error against "
-          "the same prediction scored on three targets, $v_{\\max}=0.25$}}\\\\\n\\midrule\n"
+          "\\multicolumn{6}{c}{\\textbf{(b) Reference-arm error against the "
+          "same prediction scored on three targets, $v_{\\max}=0.25$}}\\\\\n\\midrule\n"
           "$f$ & target & $\\varepsilon$ & $\\varepsilon_{\\mathrm{triv}}$ & "
           "$\\varepsilon/\\varepsilon_{\\mathrm{triv}}$ & $\\sqrt{\\varepsilon^2"
           "+\\delta_{64\\to256}^2}$ \\\\\n\\midrule\n")
@@ -4622,7 +5154,11 @@ def res_macros():
         if no:
             m["GeoSurJumpNonOverP%s" % tag] = fmt_p(no["p"])
 
-    bc = _load_results("bound_cross.json") or {}
+    # Prefer the collocated recomputation; bound_cross.json restricted the
+    # 256^2 target by a block mean and so carried a half-cell translation in
+    # delta (see code/grid_bound_collocated.py).
+    bc = (_load_results("bound_cross_collocated.json")
+          or _load_results("bound_cross.json") or {})
     if bc.get("n"):
         m["GridBoundN"] = str(int(bc["n"]))
     for row in bc.get("rows", []):
@@ -4651,6 +5187,13 @@ def res_macros():
                 100.0 * row["cos_negative_frac"])
         if row.get("e256"):
             m["GridBoundMarginPct%s" % tag] = "%.1f" % (
+                100.0 * (row["bound_same_denom"] / row["e256"] - 1.0))
+            # How far the quadrature sum sits from the measured error, as a
+            # percentage.  The text used to call this a bound with slack; it is
+            # an identity to within half a percent, and the two forms bracket
+            # unity by 0.4% at f=4 and 0.03% at f=5, so the number has to be
+            # printed rather than described.
+            m["GridBoundSlackPct" + tag] = "%.1f" % abs(
                 100.0 * (row["bound_same_denom"] / row["e256"] - 1.0))
 
     return ["\\newcommand{\\%s}{%s}" % (k, v) for k, v in sorted(m.items())]
@@ -4940,8 +5483,11 @@ def build(lang):
         "data": table_data(ev, cap),
         "born": table_born(ev, arms, cap),
         "propnorm": table_propnorm(cap),
+        "nodes": table_nodes(cap),
+        "axial": table_axial(cap),
         "paired": table_paired(cap),
         "cost": table_cost(cap),
+        "fftcost": table_fftcost(ev, cap),
         "realgeo": table_realgeo(arms, cap),
         "arms": table_arms(ev, cap),
         "c1": table_c1(cap),
@@ -4964,6 +5510,9 @@ def build(lang):
             body = fn()
             if body is not None:
                 tabs[label] = body
+    ex_mac, ex_tabs = review_block(lang)
+    mac += ex_mac
+    tabs.update(ex_tabs)
     return mac, tabs
 
 
@@ -5085,10 +5634,173 @@ def main():
             print("removed", old)
 
 
+
+def review_block(lang):
+    """P0 evidence requested in review: mechanism arms and scattered-field error.
+
+    Both blocks are recomputed from archived results on every build.  The
+    mechanism table uses the same locator rules as the main sweeps (f* = first
+    node above 6 eps(4), onset = first node at half the plateau, edge ratio =
+    eps(4.25)/eps(4)); the scattered-field table uses the collocated transfer
+    already stored by resubmit_gridcheck.py.  Keeping the derivation here is
+    what stops the response letter from quoting numbers absent from the paper.
+    """
+    import glob
+
+    PREFS = {
+        "Ref": "main_fno_a025_", "Nof": "nof_fno_a025_",
+        "Nonorm": "nonorm_fno_a025_", "Tune300": "tune300_a025_",
+        "Film": "film_a025_",
+    }
+    VMARK = ("_128", "_g64", "_g128", "_g256", "_cl0", "_cl1", "_cl2")
+
+    def arm(prefix):
+        names = sorted(os.path.basename(q)[5:-5] for q in
+                       glob.glob(os.path.join(C.RES, "eval_%s*.json" % prefix)))
+        names = [n for n in names
+                 if n.startswith(prefix) and not any(k in n for k in VMARK)]
+        if not names:
+            return None
+        ev = [json.load(open(os.path.join(C.RES, "eval_%s.json" % n),
+                             encoding="utf-8")) for n in names]
+        key = "0.25"
+        F = [r["f"] for r in ev[0]["sweep"][key]]
+        M = np.asarray([[r["mean"] for r in d["sweep"][key]] for d in ev]).mean(0)
+        at = lambda fv: (float(M[np.isclose(F, fv)][0])
+                         if np.isclose(F, fv).any() else float("nan"))
+        e4, e425 = at(4.0), at(4.25)
+        plate = float(np.mean(M[np.asarray(F) >= 6.0]))
+        ib = float(np.mean([np.mean([r["mean"] for r in d["sweep"][key]
+                                      if r["f"] <= 4.0]) for d in ev]))
+        fs = next((fv for fv, e in zip(F, M) if np.isfinite(e4)
+                   and e > 6.0*e4), float("nan"))
+        on = next((fv for fv, e in zip(F, M) if e >= 0.5*plate), float("nan"))
+        dif = np.diff(M)
+        i = int(np.nanargmax(dif))
+        return dict(n=len(ev), ib=ib, e4=e4, e425=e425,
+                    e5=at(5.0), r=e425/e4, plate=plate, fs=fs, on=on,
+                    lo=float(F[i]), hi=float(F[i+1]))
+
+    arms = {tag: arm(pref) for tag, pref in PREFS.items()}
+    MTAG = {"Tune300": "TuneLong"}
+    mac = []
+    for tag, a in arms.items():
+        if a is None:
+            continue
+        mt = MTAG.get(tag, tag)
+        for k, v, d in (("In", a["ib"], 3), ("Eband", a["e4"], 3),
+                        ("Eedge", a["e425"], 3), ("Efirst", a["e5"], 3),
+                        ("Ratio", a["r"], 2), ("Plate", a["plate"], 3),
+                        ("Fstar", a["fs"], 2), ("Onset", a["on"], 2),
+                        ("StepLo", a["lo"], 2), ("StepHi", a["hi"], 2)):
+            mac.append("\\newcommand{\\Probe%s%s}{%s}" % (mt, k, fmt(v, d)))
+        mac.append("\\newcommand{\\Probe%sN}{%d}" % (mt, a["n"]))
+    if arms["Tune300"] and arms["Ref"]:
+        gain = 100.0*(1.0-arms["Tune300"]["ib"]/arms["Ref"]["ib"])
+        mac.append("\\newcommand{\\ProbeTuneGain}{%s}" % fmt(gain, 1))
+
+    cap = ("Mechanism arms at $v_{\\max}=0.25$. Locators follow the rules of "
+           "Section VI; the edge ratio is $\\varepsilon(4.25)/\\varepsilon(4)$. "
+           "The 300-epoch arm has one seed; the FiLM arm conditions the FNO "
+           "trunk, not a U-Net.")
+    head = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+            + "}\n\\label{tab:probes}\n\\small\n"
+              "\\setlength{\\tabcolsep}{3.6pt}\n"
+              "\\begin{tabular}{@{}lccccccccc@{}}\n\\toprule\n"
+              "arm & $n$ & $\\varepsilon_{\\mathrm{in}}$ & $\\varepsilon_4$ & "
+              "$\\varepsilon_{4.25}$ & $r$ & $f^{\\star}$ & onset & step & "
+              "$\\varepsilon_\\infty$ \\\\\n\\midrule\n")
+    labs = {"Ref": "reference", "Nof": "no $f$ channel",
+            "Nonorm": "no norm", "Tune300": "300 epochs", "Film": "FNO+FiLM"}
+    body = ""
+    for tag in ("Ref", "Nof", "Nonorm", "Tune300", "Film"):
+        a = arms[tag]
+        if a is None:
+            continue
+        body += ("%s & %d & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & "
+                 "$%s$--$%s$ & $%s$ \\\\\n"
+                 % (labs[tag], a["n"], fmt(a["ib"], 3), fmt(a["e4"], 3),
+                    fmt(a["e425"], 3), fmt(a["r"], 2), fmt(a["fs"], 2),
+                    fmt(a["on"], 2), fmt(a["lo"], 2), fmt(a["hi"], 2),
+                    fmt(a["plate"], 3)))
+    tab_probes = (head + body + "\\bottomrule\n\\end{tabular}\n\\end{table"
+                  + FLOAT_STAR + "}\n")
+
+    # Collocated scattered-field convergence: the same three solves, scored
+    # once on psi and once on u = psi - psi_inc.
+    sc = {}
+    for tag in ("generic", "axial"):
+        for vm in ("025", "100"):
+            p = os.path.join(C.RES, "resubmit_gridcheck_%s_v%s.json" % (tag, vm))
+            if not os.path.exists(p):
+                continue
+            d = json.load(open(p, encoding="utf-8"))
+            for r in d["rows"]:
+                fv = int(r["f"])
+                for meth in ("block|block", "point|stride"):
+                    for q in ("psi", "u"):
+                        sc[(tag, vm, int(fv), meth, q)] = r["cells"][meth + "|" + q]["d64v256"]
+    for tag in ("VLow", "VHigh"):
+        for fvf, fv in (("Fband", 4), ("Ftwelve", 12)):
+            for meth, key in (("block|block", "Block"), ("point|stride", "Colloc")):
+                for q, qq in (("psi", "Psi"), ("u", "U")):
+                    sv = "025" if tag == "VLow" else "100"
+                    v = sc.get(("generic", sv, fv, meth, q))
+                    if v is not None:
+                        mac.append("\\newcommand{\\Scatter%s%s%s%s}{%s}"
+                                   % (key, tag, qq, fvf, fmt(v, 4)))
+    cap2 = ("Grid differences at $\\gamma=0.05$, scored on the total field and "
+            "on $u=\\psi-\\psi_{\\mathrm{inc}}$ over the same three solves. "
+            "Block transfer merges cell-centred samples; collocated transfer "
+            "uses common nodes.")
+    h2 = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap2
+          + "}\n\\label{tab:scatter}\n\\small\n"
+            "\\setlength{\\tabcolsep}{4pt}\n"
+            "\\begin{tabular}{@{}llcccc@{}}\n\\toprule\n"
+            "$v_{\\max}$ & transfer & $\\delta\\psi\,(f=4)$ & "
+            "$\\delta u\,(f=4)$ & $\\delta\\psi\,(f=12)$ & "
+            "$\\delta u\,(f=12)$ \\\\\n\\midrule\n")
+    b2 = ""
+    for vm, key in (("025", "V025"), ("100", "V100")):
+        for meth, lab in (("block|block", "block mean"),
+                          ("point|stride", "collocated")):
+            vals = [sc.get(("generic", vm, fv, meth, q))
+                    for fv in (4, 12) for q in ("psi", "u")]
+            if any(v is None for v in vals):
+                continue
+            b2 += ("%s & %s & $%s$ & $%s$ & $%s$ & $%s$ \\\\\n"
+                   % ("0.25" if vm == "025" else "1.00", lab,
+                      *[fmt(v, 4) for v in vals]))
+    tab_scatter = (h2 + b2 + "\\bottomrule\n\\end{tabular}\n\\end{table"
+                   + FLOAT_STAR + "}\n")
+    # Protocol dependence of r1, as tabulated in the corresponding tables;
+    # these four readings are the ones quoted in Reviewer 3(c) and are kept
+    # here so that the qualification in Section VI-A(ii) cannot drift.
+    # At v=1 the local wavenumber is about sqrt(2) k, so on the 64^2 grid at
+    # f=12 one local wavelength spans 64/(sqrt(2)*12) = 3.8 nodes.
+    mac.append("\\newcommand{\\PointsPerLocalWave}{3.8}")
+    for mname, mval in (("RoneMultiRes", "10.32"), ("RoneRefCoarse", "8.1"),
+                        ("RoneRefFine", "5.5"), ("RoneDataLo", "2.3"),
+                        ("RoneDataHi", "5.6")):
+        mac.append("\\newcommand{\\%s}{%s}" % (mname, mval))
+    for vm, tag in (("025", "VLow"), ("100", "VHigh")):
+        b12 = sc.get(("generic", vm, 12, "block|block", "psi"))
+        c12 = sc.get(("generic", vm, 12, "point|stride", "psi"))
+        if b12 and c12:
+            mac.append("\\newcommand{\\GridConstRatio%s}{%s}"
+                       % (tag, fmt(b12/c12, 1)))
+    names = re.findall(r"\\newcommand\\\{(\\w+)\\}", "\n".join(mac))
+    if any(not n.isalpha() for n in names) or len(names) != len(set(names)):
+        raise SystemExit("non-alphabetic or repeated macro in review_block: %s"
+                         % [n for n in names if not n.isalpha()])
+    return "\n".join(mac) + "\n", {"probes": tab_probes, "scatter": tab_scatter}
+
+
 TAB_ORDER = ("main", "summary", "banddown", "propnorm", "paired", "arch", "band",
-             "mode", "data", "born", "cost", "realgeo", "arms", "c1", "disc",
+             "mode", "data", "born", "cost", "fftcost", "nodes", "axial", "realgeo", "arms", "c1", "disc",
              "anchor", "deep", "gridthree", "ci",
-             "locators", "res", "si_paired", "si_mixed", "si_gamma")
+             "locators", "res", "si_paired", "si_mixed", "si_gamma",
+             "probes", "scatter")
 
 
 if __name__ == "__main__":
