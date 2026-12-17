@@ -241,6 +241,14 @@ def compile_paper(lang, engine):
         log = os.path.join(work, "main.log")
         if os.path.exists(log):
             shutil.copy2(log, os.path.join(src, "main.log"))
+        # The .aux is the only file that records the numbers LaTeX actually
+        # printed.  The response letter resolves {M:sec:...} and {M:tab:...}
+        # from it, so leaving it in the staging directory (which is deleted)
+        # would make the letter either fail outright or resolve against an
+        # older revision -- a stale number that still names a real section.
+        aux = os.path.join(work, "main.aux")
+        if os.path.exists(aux):
+            shutil.copy2(aux, os.path.join(src, "main.aux"))
         warn = ""
         if os.path.exists(log):
             txt = open(log, encoding="utf-8", errors="backslashreplace").read()

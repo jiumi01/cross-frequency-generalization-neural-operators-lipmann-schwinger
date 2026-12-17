@@ -31,8 +31,10 @@ What it asserts
   6. each citation sits in a sentence that shares vocabulary with the caption
      of the float it names -- a key can exist and still name the wrong float;
   7. no caption carries a stale self-citation ("as Supplementary Figure~S3");
-  8. every SI section is cited at least once from the main text, through
-     \\siSec{...} rather than a literal "Section~S16".
+  8. every SI heading is cited at least once from the main text, through
+     \\siSec{...} rather than a literal "Section~S16".  A group heading counts
+     as cited when one of the records in it is, because that is where the
+     citation lands the reader.
 
 Exit code 0 iff every assertion holds.
 """
@@ -271,7 +273,7 @@ def main():
                 "(run `--steps tex`)")
     defined_tabs = dict(re.findall(r"sitab@([^\\]+)\\endcsname\{(\d+)\}", have))
     defined_figs = dict(re.findall(r"sifig@([^\\]+)\\endcsname\{(\d+)\}", have))
-    defined_secs = dict(re.findall(r"sisec@([^\\]+)\\endcsname\{(\d+)\}", have))
+    defined_secs = dict(re.findall(r"sisec@([^\\]+)\\endcsname\{([\d.]+)\}", have))
     print("map: %d table keys, %d figure keys, %d section keys"
           % (len(defined_tabs), len(defined_figs), len(defined_secs)))
 
@@ -287,8 +289,12 @@ def main():
                 bad("%s is in the map but LaTeX recorded no such label in "
                     "SI_main.aux" % lab)
                 continue
-            digits = re.sub(r"[^0-9]", "", aux[lab])
-            if digits and int(digits) != int(val):
+            # LaTeX writes the printed form (S3 or S3.2); the map stores the
+            # bare number.  Comparing digit strings would read S3.2 as 32 and
+            # either fail or -- worse -- agree by accident, so the prefix is
+            # stripped and the two strings compared.
+            printed = aux[lab].strip().lstrip("S")
+            if printed and printed != val:
                 bad("%s: map says %s, SI_main.aux says %s"
                     % (lab, val, aux[lab]))
             checked += 1
@@ -326,6 +332,33 @@ def main():
              len(used_fig), len(set(used_fig)),
              len(used_sec), len(set(used_sec))))
 
+    # 4c. keys used inside the SI itself must resolve too --------------------
+    # The supplement is a separate document but its captions are written in the
+    # same idiom as the main text, so a caption can reach for a key that only
+    # the main text defines.  Measured case: the caption of Figure S14 cited
+    # "Tables~\siTab{tab:fftcost} and \siTab{tab:precond}", where tab:fftcost is
+    # the main-text cost table.  \siTab was never checked inside the SI, so the
+    # undefined key typeset a bold ?? and the build reported clean -- the same
+    # silent failure class this file was written for, one document too narrow.
+    used_in_si = {"table": re.findall(r"\\siTab\{([^}]+)\}",
+                                      inline_inputs(strip_comments(si_raw), EN)),
+                  "figure": re.findall(r"\\siFig\{([^}]+)\}",
+                                       inline_inputs(strip_comments(si_raw), EN)),
+                  "section": re.findall(r"\\siSec\{([^}]+)\}",
+                                        inline_inputs(strip_comments(si_raw), EN))}
+    defined = {"table": defined_tabs, "figure": defined_figs,
+               "section": defined_secs}
+    for kind, keys in used_in_si.items():
+        for key in sorted(set(keys)):
+            if key not in defined[kind]:
+                bad("SI source cites \\si%s{%s}: no such SI %s label, so the "
+                    "delivered caption typesets ??" % (kind.capitalize()[:3],
+                                                       key, kind))
+    if any(used_in_si.values()):
+        print("SI-internal keys checked: %s"
+              % ", ".join("%d %s" % (len(set(v)), k)
+                          for k, v in used_in_si.items() if v))
+
     # 4b. every SI section is cited at least once ------------------------------
     # A supplement section the main text never points at is invisible to the
     # reader, whatever it contains.  A citation counts when it names the
@@ -335,7 +368,7 @@ def main():
     inlined = inline_inputs(strip_comments(si_raw), EN)
     sec_of = {}
     cur = None
-    for m in re.finditer(r"\\sisection\{(?:[^{}]|\{[^{}]*\})*\}\s*\{([^}]+)\}"
+    for m in re.finditer(r"\\sisub?section\{(?:[^{}]|\{[^{}]*\})*\}\s*\{([^}]+)\}"
                          r"|\\begin\{(?:table|figure)\*?\}", inlined):
         if m.group(1):
             cur = m.group(1)
@@ -349,13 +382,22 @@ def main():
     for m in re.finditer(r"\\siSec\{([^}]+)\}\s*--\s*\\siSec\{([^}]+)\}", src):
         a, b = defined_secs.get(m.group(1)), defined_secs.get(m.group(2))
         if a and b:
+            # Compound numbers (S3.2) compare as tuples, not as floats, so a
+            # range that spans a group boundary still means what it says.
+            key = lambda v: tuple(int(x) for x in v.split("."))
             cited |= {k for k, v in defined_secs.items()
-                      if int(a) <= int(v) <= int(b)}
-    uncited = sorted((int(v), k) for k, v in defined_secs.items()
-                     if k not in cited)
+                      if key(a) <= key(v) <= key(b)}
+    # A group is reachable when any record inside it is cited: the citation
+    # sends the reader to S7.2 and S7 is the heading they land under.  A group
+    # with no cited record is still a failure, so the weakening is bounded.
+    cited_nums = {defined_secs[k] for k in cited if k in defined_secs}
+    cited_nums |= {v.split(".")[0] for v in list(cited_nums) if "." in v}
+    uncited = sorted((tuple(int(x) for x in v.split(".")), k)
+                     for k, v in defined_secs.items() if v not in cited_nums)
     if uncited:
         bad("SI section(s) never cited from the main text: %s"
-            % ", ".join("%s (S%d)" % (k, n) for n, k in uncited))
+            % ", ".join("%s (S%s)" % (k, ".".join(str(x) for x in n))
+                        for n, k in uncited))
 
     # 6. no literals survive ----------------------------------------------
     targets = [main_path] + [os.path.join(PEN, f) for f in

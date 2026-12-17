@@ -35,12 +35,12 @@ CAP_CN = (r"""同一多分辨率训练模型评估三种空间分辨率，三网
 NOTE_EN = (r"\footnotesize $r_{\mathrm{edge}}=\varepsilon(4.25)/\varepsilon(4)$"
            r" (first out-of-band node against the edge); "
            r"$r_{1}=\varepsilon(5)/\varepsilon(4)$ (one unit of $f$ beyond it); "
-           r"$\varepsilon_{\mathrm{in}}$, mean over $f<4$; "
+           r"$\varepsilon_{\mathrm{in}}$, mean over $f\le4$; "
            r"$\varepsilon_{\infty}$, mean over $f\geq6$.")
 NOTE_CN = (r"\footnotesize $r_{\mathrm{edge}}=\varepsilon(4.25)/\varepsilon(4)$"
            r"（首个带外节点相对带缘）；"
            r"$r_{1}=\varepsilon(5)/\varepsilon(4)$（带缘后一个频率单位）；"
-           r"$\varepsilon_{\mathrm{in}}$ 为 $f<4$ 的均值；"
+           r"$\varepsilon_{\mathrm{in}}$ 为 $f\le4$ 的均值；"
            r"$\varepsilon_{\infty}$ 为 $f\geq6$ 的均值。")
 
 
@@ -135,7 +135,9 @@ def main():
         mac("CrossJumpSD" + s, fmt(L.get("sd_jump", 0.0), 2))
         mac("CrossRoneHz" + s, fmt(L["r1hz"], 2))
         mac("CrossRoneHzSD" + s, fmt(L.get("sd_r1hz", 0.0), 2))
-        mac("CrossIn" + s, fmt(L["inband"], 4))
+        # Three decimals, like the eps_in cell of the table and like the
+        # in-band floor of the reference arm it is compared with (0.092).
+        mac("CrossIn" + s, fmt(L["inband"], 3))
         mac("CrossInSD" + s, fmt(L.get("sd_inband", 0.0), 4))
         mac("CrossPlat" + s, fmt(L["plateau"], 4))
         mac("CrossPlatSD" + s, fmt(L.get("sd_plateau", 0.0), 4))

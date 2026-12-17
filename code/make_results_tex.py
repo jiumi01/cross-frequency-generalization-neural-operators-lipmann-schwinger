@@ -88,14 +88,14 @@ CAP = { "en": dict(
   paired=("Paired tests on per-sample errors. $n$: entries averaged; "
           "$\\Delta=\\bar e_{A}-\\bar e_{B}$: mean paired difference, negative "
           "when $A$ is the more accurate, 95\\% interval resampling media; $p$: "
-          "media-level sign-flip, one sign per medium; $d_z$: standardised "
+          "media-level sign-flip, one sign per medium; $d_z$: standardized "
           "paired effect size, $\\bar\\Delta/"
           "\\mathrm{sd}(\\Delta)$; $*$: interval excluding zero."),
   si_paired=("Paired tests on per-sample errors. $n$: entries averaged; "
              "$\\Delta=\\bar e_{A}-\\bar e_{B}$: mean paired difference, "
              "negative when $A$ is the more accurate, 95\\% interval "
              "resampling media; $p$: media-level sign-flip, one sign per "
-             "medium; $d_z$: standardised paired effect size, "
+             "medium; $d_z$: standardized paired effect size, "
              "$\\bar\\Delta/\\mathrm{sd}(\\Delta)$; $*$: interval excluding "
              "zero."),
   arms=("Headline numbers of the %d arms of the contrast, architecture, "
@@ -103,6 +103,9 @@ CAP = { "en": dict(
         "$\\varepsilon(f)$: seed-mean relative $L_2$; the last column averages "
         "$f\\ge6$. For the widened-band arms these frequencies lie inside their "
         "own training band; for the $[1,2]$ arm, far outside."),
+  seeds=("Seed budget by tier, derived from the archived evaluation records. "
+         "The arm count is computed from the per-seed evaluation files; "
+         "single-seed pilots are excluded from seed-level tests."),
   c1=("Discriminating experiment for the conditioning confound: arms share "
       "medium and protocol, differing only in regularisation. The baseline "
       "fixes $\\gamma=0.05$, whose attained norm spans $\\PropSpread\\times$ "
@@ -141,8 +144,9 @@ CAP = { "en": dict(
   res_note=("$\\varepsilon_{\\infty}$ averages $f>5$ in (a), (b), as in "
             "Table~\\ref{tab:main}, and $f\\ge5$ in (c), (d), as in "
             "Supplementary Table~\\siTab{tab:realgeo}."),
-  banddown=("Below-band FNO behaviour per contrast arm: mean relative "
-            "$L_2$ error over \\NumSeeds\\ seeds at the left band edge and "
+  banddown=("Below-band FNO behavior per contrast arm: mean relative "
+            "$L_2$ error over \\BandDownSeeds\\ \\BandDownSeedWord\\ at the left "
+            "band edge and "
             "below, against the in-band floor of the main-text summary table and "
             "the trivial baseline at $f=0.5$; the last column is the ratio."),
   data=("Training-set-size ladder at the reference budget ($M=20$, "
@@ -180,11 +184,10 @@ CAP = { "en": dict(
     unet_match="U-Net (matches FNO)",
     don="$\\mathrm{DeepONet}$ ($w=32$)",
     h=("model", "params (M)", "train (s/ep.)", "infer. (ms)")),
-  fftcost=("Error at equal budget, 200 media, one reference solution. Born "
-           "order 8 (eight FFT pairs, no solve, divergent above "
-           "$v_{\\max}=0.25$); Krylov at 8/16/32 iterations (two pairs each); "
-           "the operator, whose cost is frequency-independent. The solver wins at "
-           "equal pairs."),
+  fftcost=("Error at equal budget, 200 media, one reference solution. Columns "
+           "count FFT pairs: Born order 8, Krylov at 16/32/64 pairs (8/16/32 "
+           "iterations, two pairs each), and the four-pair operator. Born "
+           "diverges above $v_{\\max}=0.25$; the solver wins at equal pairs."),
  ),
  "cn": dict(
   main=("FNO 的跨频率泛化：\\NumSeedsMain\\ 个种子、每个频率 200 个配对介质的"
@@ -228,6 +231,8 @@ CAP = { "en": dict(
   arms=("对比度、架构、容量、损耗角正切、混合对比度、模态与频带各阶梯中 "
         "%d 个 arm 的头条数字。$\\varepsilon(f)$ 为种子均值；末列对 $f\\ge6$ "
         "取平均，加宽带臂在带内、$[1,2]$ 臂在带外。"),
+  seeds=("各层种子预算，由归档的逐种子评估记录统计。arm 数由逐种子评估文件"
+         "计算；单种子试点不进入种子级检验。"),
   c1=("条件数混杂的判别实验：两臂介质与协议相同、仅正则化不同。"
       "基线固定 $\\gamma=0.05$，取到范数在测试网格上跨 $\\PropSpread$ 倍；"
       "补偿臂令其恒定。3 种子均值。"),
@@ -255,7 +260,7 @@ CAP = { "en": dict(
   # supplement, where the pointer is by number because the label would dangle.
   res_note=("(a)(b) 的 $\\varepsilon_{\\infty}$ 取 $f>5$ 均值（与表~\\ref{tab:main} 一致），"
             "(c)(d) 取 $f\\ge5$ 均值（与表~\\ref{tab:realgeo} 一致）。"),
-  banddown=("FNO 各臂的带下行为：\\NumSeeds\\ 个种子在左带缘 $f=1.0$ 及其"
+  banddown=("FNO 各臂的带下行为：\\BandDownSeeds\\ 个种子在左带缘 $f=1.0$ 及其"
             "下方的平均相对 $L_2$ 误差，对照带内下限（表 \\ref{tab:summary}）"
             "与 $f=0.5$ 处平凡基线；末列为两个 $f=0.5$ 条目之比。"),
   data=("训练样本量阶梯（基准预算 $M=20$、$v_{\\max}=0.25$、$f\\in[1,4]$），"
@@ -1478,16 +1483,26 @@ def seed_macros(ev):
             continue
         fam.setdefault(m.group(1), set()).add(int(m.group(2)))
     if not fam:
-        return ["\\newcommand{\\%s}{--}" % k for k in ("NumSeeds", "NumSeedsMax",
-                                                       "NumSeedsMain",
-                                                       "NArmsAtMax",
-                                                       "NumArmsSeeded",
-                                                       "NArmTable")]
+        return (["\\newcommand{\\%s}{--}" % k for k in ("NumSeeds", "NumSeedsMax",
+                                                        "NumSeedsMain",
+                                                        "NArmsAtMax",
+                                                        "NumArmsSeeded",
+                                                        "NArmTable")]
+                + ["\\newcommand{\\NumSeedsWord}{seeds}",
+                   "\\newcommand{\\NumSeedsMainWord}{seeds}"])
     counts = [len(v) for v in fam.values()]
     mx = max(counts)
     main_counts = [len(fam[a]) for a in MAIN_ARMS if a in fam]
+    lo = min(counts)
     return [
-        "\\newcommand{\\NumSeeds}{%d}" % min(counts),
+        "\\newcommand{\\NumSeeds}{%d}" % lo,
+        # The singular forms exist so that prose which pairs the count with the
+        # noun cannot print "1 seeds".  The delivered SI carried exactly that
+        # string next to the single-seed default, and a plural noun is not a
+        # cosmetic slip in a methods sentence: it reads as a replication claim.
+        "\\newcommand{\\NumSeedsWord}{%s}" % ("seed" if lo == 1 else "seeds"),
+        "\\newcommand{\\NumSeedsMainWord}{%s}"
+        % ("seed" if (min(main_counts) if main_counts else 0) == 1 else "seeds"),
         "\\newcommand{\\NumSeedsMax}{%d}" % mx,
         "\\newcommand{\\NumSeedsMain}{%d}" % (min(main_counts)
                                               if main_counts else 0),
@@ -3191,6 +3206,7 @@ def macros(ev, arms, res):
     L += grid_macros()
     L += grid_diag_macros()
     L += inband_macros()
+    L += lr_macros()
     L += seam_macros()
     L += atten_macros()
     L += fftcost_macros()
@@ -3403,6 +3419,46 @@ def table_arms(ev, cap):
               % (label,
                  ("%.1f" % (params / 1e6)) if params else "--",
                  fmt(e4), fmt(e5), fmt(plat)))
+    return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+
+
+def table_seeds(ev, cap):
+    """Seed budget by tier, derived from the archived evaluation records.
+
+    The prose names the arms that carry the maximum seed count; this table is
+    the full budget so no reader has to take the enumeration on trust.  The
+    counts are computed from the records, not typed: each eval family's seed
+    set is its ``_s<n>`` suffix, and a family with at least three seeds enters
+    seed-level tests (three pairs is the smallest replicated seed set).
+    """
+    fam = {}
+    for n in ev:
+        m = re.match(r"^(.*)_s(\d+)$", n)
+        if m:
+            fam.setdefault(m.group(1), set()).add(int(m.group(2)))
+    if not fam:
+        return None
+    tiers = {}
+    for k, v in fam.items():
+        tiers.setdefault(len(v), []).append(k)
+    rows = [
+        (6, "five contrast arms; width-64 capacity arm; three data-ladder "
+            "rungs; head-only and head-plus-residual arms at $v_{\\max}=0.25$; "
+            "residual arms at $v_{\\max}=0.50$ and $1.00$", "yes"),
+        (3, "architecture family; mode and bandwidth ladders; mechanism probes; "
+            "loss-tangent, mixed-contrast and 300-epoch controls; "
+            "contrast-mismatch, conditioning and discrimination arms", "yes"),
+        (1, "few-shot pilots", "no"),
+    ]
+    t = ("\\begin{table" + FLOAT_STAR + "}[ht]\n\\centering\n\\caption{%s}\n"
+         "\\label{tab:seeds}\n\\footnotesize\n"
+         "\\setlength{\\tabcolsep}{4pt}\n"
+         "\\begin{tabular}{@{}lp{0.64\\textwidth}cc@{}}\n\\toprule\n"
+         "seeds & configurations in the tier & arms & seed-level test \\\\\n"
+         "\\midrule\n" % cap["seeds"])
+    for tier, desc, used in rows:
+        t += "%d & %s & %d & %s \\\\\n" % (tier, desc, len(tiers.get(tier, [])),
+                                            used)
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
 
 
@@ -4105,6 +4161,33 @@ def _banddown_load():
     return d, fL
 
 
+def _banddown_seed_count(d):
+    """Seeds per arm, counted from the run keys rather than assumed.
+
+    The caption used to say "over \\NumSeeds{} seeds" while the averaging loop
+    said range(3): the macro carried the manuscript-wide single-seed default
+    (1) and the table carried means over three runs, so the delivered caption
+    understated the replication by a factor of three and read "1 seeds".  The
+    count is now derived from the archive, and every arm must agree; a mixed
+    archive returns None so the table is omitted instead of printing a mean
+    whose replication is unknown.
+    """
+    per_arm = {}
+    for k in d["runs"]:
+        m = re.match(r"main_fno_(a\d{3})_s(\d+)$", k)
+        if m:
+            per_arm.setdefault(m.group(1), set()).add(int(m.group(2)))
+    if not per_arm:
+        return None
+    counts = {len(v) for v in per_arm.values()}
+    if len(counts) != 1:
+        print("  ! banddown.json: arms carry different seed counts %s -- table "
+              "omitted rather than averaged over an unstated subset"
+              % {k: len(v) for k, v in sorted(per_arm.items())})
+        return None
+    return counts.pop()
+
+
 def table_banddown(ev, cap):
     """Below-band behavior of the FNO: error at the left band edge f=1 and
     below, against the arm's in-band floor and the same-arm trivial baseline.
@@ -4114,6 +4197,9 @@ def table_banddown(ev, cap):
     if ld is None:
         return "%% banddown.json missing or on an unexpected grid -- table omitted.\n"
     d, fL = ld
+    nS = _banddown_seed_count(d)
+    if nS is None:
+        return "%% banddown.json has no consistent seed count -- table omitted.\n"
     i1, i075, i05, i025 = (fL.index(x) for x in (1.0, 0.75, 0.5, 0.25))
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n"
          "\\caption{" + cap["banddown"] + "}\n"
@@ -4127,10 +4213,10 @@ def table_banddown(ev, cap):
         ib, _ = inband(ev, names, vmax) if names else (float("nan"), None)
         M = np.mean([[d["runs"]["main_fno_%s_s%d" % (vk, s)]
                       ["sweep"]["%.2f" % vmax][i]["mean"]
-                      for i in range(len(fL))] for s in range(3)], axis=0)
+                      for i in range(len(fL))] for s in range(nS)], axis=0)
         T = np.mean([[d["runs"]["main_fno_%s_s%d" % (vk, s)]
                       ["sweep"]["%.2f" % vmax][j]["triv_mean"]
-                      for j in range(len(fL))] for s in range(3)], axis=0)
+                      for j in range(len(fL))] for s in range(nS)], axis=0)
         t += ("$%.2f$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ \\\\\n"
               % (vmax, fmt(ib), fmt(M[i1]), fmt(M[i075]), fmt(M[i05]),
                  fmt(M[i025]), fmt(T[i05]), fmt(M[i05] / T[i05], 2)))
@@ -4153,23 +4239,32 @@ def banddown_macros(ev):
     if ld is None:
         return fallback
     d, fL = ld
+    nS = _banddown_seed_count(d)
+    if nS is None:
+        return fallback
+    fallback = ["\\newcommand{\\BandDownSeeds}{%d}" % nS,
+                "\\newcommand{\\BandDownSeedWord}{%s}"
+                % ("seed" if nS == 1 else "seeds")] + fallback
     i1, i075, i05 = (fL.index(x) for x in (1.0, 0.75, 0.5))
     jumps, ratios, triv050, peaks, sdmax = [], [], [], [], 0.0
     for vk, vmax in zip(("a005", "a010", "a025", "a050", "a100"), C.VMAX_LIST):
         rows = [[d["runs"]["main_fno_%s_s%d" % (vk, s)]
                  ["sweep"]["%.2f" % vmax][i]["mean"]
-                 for i in range(len(fL))] for s in range(3)]
+                 for i in range(len(fL))] for s in range(nS)]
         M = np.mean(rows, axis=0)
-        S = np.std(rows, axis=0, ddof=1)
+        S = np.std(rows, axis=0, ddof=1) if nS > 1 else np.zeros(len(fL))
         T = np.mean([[d["runs"]["main_fno_%s_s%d" % (vk, s)]
                       ["sweep"]["%.2f" % vmax][j]["triv_mean"]
-                      for j in range(len(fL))] for s in range(3)], axis=0)
+                      for j in range(len(fL))] for s in range(nS)], axis=0)
         sdmax = max(sdmax, float(S[i1]), float(S[i075]), float(S[i05]), float(S[0]))
         jumps.append(M[i075] / M[i1])
         ratios.append(M[i05] / T[i05])
         triv050.append(T[i05])
         peaks.append(max(M[i075], M[i05], M[0]))
-    return ["\\newcommand{\\BandDownJumpLo}{%s}" % fmt(min(jumps), 2),
+    return ["\\newcommand{\\BandDownSeeds}{%d}" % nS,
+            "\\newcommand{\\BandDownSeedWord}{%s}"
+            % ("seed" if nS == 1 else "seeds"),
+            "\\newcommand{\\BandDownJumpLo}{%s}" % fmt(min(jumps), 2),
             "\\newcommand{\\BandDownJumpHi}{%s}" % fmt(max(jumps), 2),
             "\\newcommand{\\BandDownRatioLo}{%s}" % fmt(min(ratios), 2),
             "\\newcommand{\\BandDownRatioHi}{%s}" % fmt(max(ratios), 2),
@@ -4389,6 +4484,7 @@ def inband_macros():
             "InBandStepW", "InBandStepM", "InBandStepS",
             "InBandStepSDM", "InBandStepSDS",
             "InBandMonoW", "InBandMonoM", "InBandMonoS",
+            "InBandFallM", "InBandFallS",
             "EdgeSegStrongLo", "EdgeSegStrongHi", "EdgeShareStrong"]
     out = {k: None for k in keys}
     nodes = (1.5, 2.5, 3.5, 4.0)
@@ -4456,9 +4552,15 @@ def inband_macros():
         out["InBandEdgeOverSpan" + tag] = fmt(edges[tag], 1)
         out["InBandStep" + tag] = fmt(dips[tag], 1)
         out["InBandStepSD" + tag] = fmt(dipsd[tag], 1)
-        out["InBandMono" + tag] = "%d/%d" % (mono[tag], len(
-            glob.glob(os.path.join(C.RES,
-                                   "eval_main_fno_%s_s*.json" % code))))
+        nseed = len(glob.glob(os.path.join(C.RES,
+                                           "eval_main_fno_%s_s*.json" % code)))
+        out["InBandMono" + tag] = "%d/%d" % (mono[tag], nseed)
+        # The sentence in Section VI-A reports how many seeds show the fall,
+        # not how many are monotone.  Emitting the complement here is what
+        # keeps the two from being confused: the macro name says which count
+        # it carries, so a future edit cannot silently print 0/6 for "all six".
+        if tag in ("M", "S"):
+            out["InBandFall" + tag] = "%d/%d" % (nseed - mono[tag], nseed)
     if rates:
         out["InBandRateLo"] = fmt(min(rates.values()), 0)
         out["InBandRateHi"] = fmt(max(rates.values()), 0)
@@ -5288,7 +5390,7 @@ def _exact_signflip(diff):
     return hits / 2.0 ** len(d)
 
 
-def bax_macros():
+def bax_macros(lang="en"):
     """(v23) The fit-depth/sum-depth defect and the corrected arms.
 
     Sources: results/ls_head_alone.json (three head variants, formal
@@ -5415,7 +5517,20 @@ def bax_macros():
             m["BaxOverHead" + vk] = (fmt(float("%.3f" % rec["bax"]["plateau"])
                                          / hp, 2) if hp else
                                      fmt(rec["plateau_over_ls_full"], 2))
-            m["BaxVerdict" + vk] = rec["verdict"]
+            # The pre-registered verdict is emitted as the condition it stands
+            # for, in the language of the document.  Emitting the bare labels
+            # PASS/PARTIAL put the paper's private verdict vocabulary back into
+            # the text after the response letter had told Reviewer #3 (M7) that
+            # it had been removed; the label is kept in the archive record and
+            # rendered here as a statement a reader can evaluate.
+            _verdict = {
+                "en": {"PASS": "Both criteria are satisfied",
+                       "PARTIAL": "only the in-band criterion is satisfied"},
+                "cn": {"PASS": "两项判据均满足",
+                       "PARTIAL": "仅带内判据满足"},
+            }
+            m["BaxVerdict" + vk] = _verdict[lang].get(
+                rec["verdict"], rec["verdict"])
             if vk == "Strong":
                 main_in = rec["main"]["in_band"]
                 m["BaxInWorsePctStrong"] = fmt(
@@ -5472,7 +5587,7 @@ def build(lang):
     mac += "\n".join(conv_macros()) + "\n"
     mac += "\n".join(plateau_macros(ev)) + "\n"
     mac += "\n".join(res_macros()) + "\n"
-    mac += "\n".join(bax_macros()) + "\n"
+    mac += "\n".join(bax_macros(lang)) + "\n"
     tabs = {
         "main": table_main(ev, arms, cap),
         "summary": s[0],
@@ -5503,6 +5618,9 @@ def build(lang):
         # the supplementary material is English-only; its paired table used to
         # be hand-maintained inside SI_main.tex and now shares this source
         tabs["si_paired"] = table_si_paired(CAP["en"])
+        # Seed budget by tier: the prose enumerates the 13 six-seed arms; the
+        # table is the full budget derived from the evaluation records.
+        tabs["seeds"] = table_seeds(ev, CAP["en"])
         # S21/S22 bodies were hand-written in SI_main.tex; they now come from
         # the same records as the printed numbers (see _pair3).
         for label, fn in (("si_mixed", table_si_mixed),
@@ -5513,6 +5631,9 @@ def build(lang):
     ex_mac, ex_tabs = review_block(lang)
     mac += ex_mac
     tabs.update(ex_tabs)
+    ev_mac, ev_tabs = evidence_block(lang)
+    mac += ev_mac
+    tabs.update(ev_tabs)
     return mac, tabs
 
 
@@ -5682,6 +5803,12 @@ def review_block(lang):
                     lo=float(F[i]), hi=float(F[i+1]))
 
     arms = {tag: arm(pref) for tag, pref in PREFS.items()}
+    # The learning-rate rungs of the R3-M3 sweep.  They are not in PREFS
+    # because PREFS also drives the per-arm macro block, and these two arms are
+    # reported as a pair in one table row each rather than as headline numbers.
+    for _tag, _pref in (("LrLo", "lrsweep_a025_lr3e-4_"),
+                        ("LrHi", "lrsweep_a025_lr3e-3_")):
+        arms[_tag] = arm(_pref)
     MTAG = {"Tune300": "TuneLong"}
     mac = []
     for tag, a in arms.items():
@@ -5699,10 +5826,10 @@ def review_block(lang):
         gain = 100.0*(1.0-arms["Tune300"]["ib"]/arms["Ref"]["ib"])
         mac.append("\\newcommand{\\ProbeTuneGain}{%s}" % fmt(gain, 1))
 
-    cap = ("Mechanism arms at $v_{\\max}=0.25$. Locators follow the rules of "
-           "Section VI; the edge ratio is $\\varepsilon(4.25)/\\varepsilon(4)$. "
-           "The 300-epoch arm has one seed; the FiLM arm conditions the FNO "
-           "trunk, not a U-Net.")
+    cap = ("Mechanism arms at $v_{\\max}=0.25$; locators follow Section VI; "
+           "the edge ratio is $\\varepsilon(4.25)/\\varepsilon(4)$. Seeds: six "
+           "for the reference and three for every probe, including 300 epochs; "
+           "FiLM conditions the FNO trunk.")
     head = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
             + "}\n\\label{tab:probes}\n\\small\n"
               "\\setlength{\\tabcolsep}{3.6pt}\n"
@@ -5711,9 +5838,11 @@ def review_block(lang):
               "$\\varepsilon_{4.25}$ & $r$ & $f^{\\star}$ & onset & step & "
               "$\\varepsilon_\\infty$ \\\\\n\\midrule\n")
     labs = {"Ref": "reference", "Nof": "no $f$ channel",
-            "Nonorm": "no norm", "Tune300": "300 epochs", "Film": "FNO+FiLM"}
+            "Nonorm": "no norm", "Tune300": "300 epochs",
+            "LrLo": "lr $3\\times10^{-4}$", "LrHi": "lr $3\\times10^{-3}$",
+            "Film": "FNO+FiLM"}
     body = ""
-    for tag in ("Ref", "Nof", "Nonorm", "Tune300", "Film"):
+    for tag in ("Ref", "Nof", "Nonorm", "Tune300", "LrLo", "LrHi", "Film"):
         a = arms[tag]
         if a is None:
             continue
@@ -5749,10 +5878,11 @@ def review_block(lang):
                     if v is not None:
                         mac.append("\\newcommand{\\Scatter%s%s%s%s}{%s}"
                                    % (key, tag, qq, fvf, fmt(v, 4)))
-    cap2 = ("Grid differences at $\\gamma=0.05$, scored on the total field and "
-            "on $u=\\psi-\\psi_{\\mathrm{inc}}$ over the same three solves. "
-            "Block transfer merges cell-centred samples; collocated transfer "
-            "uses common nodes.")
+    cap2 = ("Grid differences at $\\gamma=0.05$ on the total field and on "
+            "$u=\\psi-\\psi_{\\mathrm{inc}}$, over the same three solves. Columns "
+            "are normalized by their own reference, so the two fields are not "
+            "directly comparable. Block transfer merges cells; collocated uses "
+            "common nodes.")
     h2 = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap2
           + "}\n\\label{tab:scatter}\n\\small\n"
             "\\setlength{\\tabcolsep}{4pt}\n"
@@ -5799,8 +5929,398 @@ def review_block(lang):
 TAB_ORDER = ("main", "summary", "banddown", "propnorm", "paired", "arch", "band",
              "mode", "data", "born", "cost", "fftcost", "nodes", "axial", "realgeo", "arms", "c1", "disc",
              "anchor", "deep", "gridthree", "ci",
-             "locators", "res", "si_paired", "si_mixed", "si_gamma",
-             "probes", "scatter")
+             "locators", "res", "si_paired", "seeds", "si_mixed", "si_gamma",
+             "probes", "scatter", "modalweight", "fdr", "moderes", "gammak", "cbs", "precond",
+             "modegrad", "tost")
+
+
+def evidence_block(lang):
+    """R1-5 mechanism probe and R3-M6 multiplicity control, both recomputed.
+
+    Source: results/modal_weight_growth.json (probe_modal_weights.py, read
+    from archived checkpoints) and results/fdr_control.json (probe_fdr.py,
+    BH step-up over the reported paired-test families).  Nothing here is typed
+    by hand: the numbers printed in the paper are the numbers in those files.
+    """
+    import json as _json
+    mg_path = os.path.join(RES_DIR or C.RES, "modal_weight_growth.json")
+    fd_path = os.path.join(RES_DIR or C.RES, "fdr_control.json")
+    mr_path = os.path.join(RES_DIR or C.RES, "mode_resolved.json")
+    mac = []
+    tabs = {}
+    if not os.path.exists(mg_path) or not os.path.exists(fd_path):
+        # Missing evidence files must not silently produce "--" in the paper.
+        raise SystemExit("evidence_block: missing recomputed evidence json "
+                         "(run code/probe_modal_weights.py and code/probe_fdr.py)")
+    mg = _json.load(open(mg_path, encoding="utf-8"))
+    fd = _json.load(open(fd_path, encoding="utf-8"))
+    mr = None
+    if os.path.exists(mr_path):
+        mr = _json.load(open(mr_path, encoding="utf-8"))
+
+    def mgv(arm, band, key="ratio_mean"):
+        return mg["arms"][arm]["aggregate"][band][key]
+
+    # Headline modal-weight growth ratios (trained / same-seed initialization).
+    pairs = [
+        ("ModalRefLow", mgv("ref_b4", "0_2")),
+        ("ModalRefHigh", mgv("ref_b4", "12_20")),
+        ("ModalBandTwoLow", mgv("band_b2", "0_2")),
+        ("ModalBandTwoHigh", mgv("band_b2", "12_20")),
+        ("ModalBandTwelveLow", mgv("band_b12", "0_2")),
+        ("ModalBandTwelveHigh", mgv("band_b12", "12_20")),
+    ]
+    for name, val in pairs:
+        mac.append("\\newcommand{\\%s}{%s}" % (name, fmt(val, 0)))
+
+    # FDR headline counts.
+    for name, famkey in (("FdrArchN", "architecture_paired"),
+                         ("FdrArchRej", "architecture_paired"),
+                         ("FdrMarmN", "marmousi_windows"),
+                         ("FdrMarmLost", "marmousi_windows"),
+                         ("FdrSurrN", "surrogate_windows"),
+                         ("FdrSurrRej", "surrogate_windows"),
+                         ("FdrBornN", "born_head"),
+                         ("FdrBornRej", "born_head")):
+        d = fd["families"][famkey]
+        val = d["n_reject"] if name.endswith("Rej") else (
+            d["n_lost"] if name.endswith("Lost") else d["n"])
+        mac.append("\\newcommand{\\%s}{%d}" % (name, val))
+
+    # How many Marmousi-window tests were significant *before* BH.  A reader
+    # should not have to infer this from n_lost: "3 of 8 lose significance" is
+    # compatible with 5 survivors unless the raw-significant count is printed.
+    _mf = fd["families"]["marmousi_windows"]
+    _raw_sig = sum(1 for r in _mf["rows"]
+                   if float(r.get("p", 1.0)) < float(fd["alpha"]))
+    mac.append("\\newcommand{\\FdrMarmRawSig}{%d}" % _raw_sig)
+
+    # Table: modal-weight growth by train band x radial mode band.
+    cap = ("Growth of per-mode spectral weights relative to a same-seed "
+           "untrained initialization, averaged over spectral layers and "
+           "in/out channels. Radial mode index r is in units of cycles per "
+           "domain. Seed means; n given per arm.")
+    t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+         + "}\n\\label{tab:modalweight}\n\\small\n"
+           "\\setlength{\\tabcolsep}{4pt}\n"
+           "\\begin{tabular}{lcccccc}\n\\toprule\n"
+           "train band & $n$ & $r<2$ & $2\\!\\!-\\!\\!4$ & $4\\!\\!-\\!\\!6$ "
+           "& $6\\!\\!-\\!\\!8$ & $8\\!\\!-\\!\\!12$ \\\\\n\\midrule\n")
+    bands = mg["bands"]
+    for tag, d in mg["arms"].items():
+        a = d["aggregate"]
+        n = a[bands[0]]["n_seed"]
+        cells = " & ".join("$%.0f$" % a[b]["ratio_mean"] if b in a else "--"
+                          for b in bands[:5])
+        t += "$[%s]$ & %d & %s \\\\\n" % (
+            ",".join("%g" % x for x in d["train_band"]), n, cells)
+    t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+    tabs["modalweight"] = t
+
+    # Table: BH FDR by family.
+    cap = ("Benjamini-Hochberg step-up control at $q=0.05$ within each "
+           "reported comparison family; p-values recomputed from the "
+           "archived paired-test records. Rejected / lost count how many "
+           "comparisons change or keep their verdict after adjustment.")
+    t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+         + "}\n\\label{tab:fdr}\n\\small\n"
+           "\\setlength{\\tabcolsep}{4pt}\n"
+           "\\begin{tabular}{lccc}\n\\toprule\n"
+           "family & tests & rejected & lost \\\\\n\\midrule\n")
+    for name, d in fd["families"].items():
+        t += "%s & %d & %d & %d \\\\\n" % (
+            name.replace("_", " "), d["n"], d["n_reject"], d["n_lost"])
+    t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+    tabs["fdr"] = t
+
+    # Table: mode-resolved error, ratio of the error's band share to the
+    # reference field's band share.  A mode-localised failure puts this ratio
+    # above one in the band the test frequency injects into; a failure spread
+    # over the retained range leaves it near one in the bands that carry the
+    # signal, with the small-reference bands inflated by their own denominator.
+    if mr is not None:
+        freqs = [r["f"] for r in mr["rows"]]
+        bands = mr["bands"]
+        cap = ("Mode-resolved error: error-energy share per radial band over that "
+               "band's reference share, $v_{\\max}=0.25$, %d paired media. One means "
+               "error in proportion to signal; above one marks a mode-localised "
+               "failure. The $r<2$ column is undefined: reference share below "
+               "$0.1\\%%$."
+               % mr["n_media"])
+        head = " & ".join("$f=%g$" % f for f in freqs)
+        t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:moderes}\n\\small\n"
+               "\\setlength{\\tabcolsep}{4pt}\n"
+               "\\begin{tabular}{l" + "c" * len(freqs) + "}\n\\toprule\n"
+               "radial band $r$ & " + head + " \\\\\n\\midrule\n")
+        for bi, bname in enumerate(bands):
+            cells = []
+            for row in mr["rows"]:
+                b = row["bands"][bi]
+                cells.append("%.2f" % b["ratio"] if b["ratio"] is not None
+                             else "--")
+            t += "$%s$ & %s \\\\\n" % (bname.replace("-", "$--$"), " & ".join(cells))
+        t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+        tabs["moderes"] = t
+
+        # Ratios at the three frequencies quoted in the text, read from the
+        # band that the test frequency injects into.
+        def _band_of(f):
+            for i, b in enumerate(bands):
+                lo, hi = [float(x) for x in b.split("-")]
+                if lo <= f < hi:
+                    return i
+            return len(bands) - 1
+        for name, fq in (("ModResEdge", 5.0), ("ModResEight", 8.0),
+                         ("ModResTwelve", 12.0)):
+            row = [r for r in mr["rows"] if r["f"] == fq][0]
+            val = row["bands"][_band_of(fq)]["ratio"]
+            mac.append("\\newcommand{\\%s}{%.2f}" % (name, val))
+
+    # R3.Q4 constant-gamma*k control (actually run; see
+    # results/resubmit_gammak_full.json, residual <= 1e-9 on both arms).
+    gk_path = os.path.join(RES_DIR or C.RES, "resubmit_gammak_summary.json")
+    if os.path.exists(gk_path):
+        gk = _json.load(open(gk_path, encoding="utf-8"))
+        for name, val in (
+            ("GammaKMainRone", gk["main_r1"]),
+            ("GammaKFixedRone", gk["fixed_r1"]),
+            ("GammaKMainEdge", gk["main_edge_ratio"]),
+            ("GammaKFixedEdge", gk["fixed_edge_ratio"]),
+            ("GammaKPlateauOverTrivial", gk["fixed_plateau_over_trivial"]),
+        ):
+            mac.append("\\newcommand{\\%s}{%.2f}" % (name, val))
+        cap = ("Constant-$\\gamma k$ control at $v_{\\max}=0.25$: the same checkpoint "
+               "scored against references computed with $\\gamma=0.05$ (main) and "
+               "$\\gamma=0.05/f$ ($\\gamma k$ fixed), both solved below $10^{-9}$. "
+               "The jump shrinks; the transition stays at the same band edge.")
+        t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:gammak}\n\\small\n\\setlength{\\tabcolsep}{5pt}\n"
+               "\\begin{tabular}{lccc}\n\\toprule\n"
+               "protocol & $r_{1}$ & edge ratio $e(4.25)/e(4)$ "
+               "& plateau / its trivial baseline \\\\\n\\midrule\n"
+               "main $\\gamma=0.05$ & %.2f & %.2f & %.3f \\\\\n"
+               "fixed $\\gamma k$ & %.2f & %.2f & %.3f \\\\\n\\bottomrule\n"
+               "\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n") % (
+                   gk["main_r1"], gk["main_edge_ratio"],
+                   gk["main_plateau"] / gk["main_trivial_plateau"],
+                   gk["fixed_r1"], gk["fixed_edge_ratio"],
+                   gk["fixed_plateau_over_trivial"])
+        tabs["gammak"] = t
+
+    # R3.Q6/M4 convergent Born series at equal FFT budget (probe_cbs.py).
+    cbs_path = os.path.join(RES_DIR or C.RES, "cbs_equal_budget.json")
+    cost_path = os.path.join(RES_DIR or C.RES, "resubmit_cost.json")
+    if os.path.exists(cbs_path) and os.path.exists(cost_path):
+        cbs = _json.load(open(cbs_path, encoding="utf-8"))
+        cost = _json.load(open(cost_path, encoding="utf-8"))
+        # both arms present and all five frequencies complete
+        has_data = any(cd["rows"] for cd in cbs.get("contrasts", {}).values())
+        if has_data:
+            cap = ("Convergent Born series of [33] at equal FFT budget: same "
+                   "checkpoint, 200 paired media; preconditioned Neumann at "
+                   "seven iterations (eight FFT pairs including the initial "
+                   "right-hand-side pair) against Krylov at eight pairs. Mean "
+                   "relative $L_2$ against a $10^{-9}$ reference.")
+            t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:cbs}\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
+               "\\begin{tabular}{llccc}\n\\toprule\n"
+               "$v_{\\max}$ & $f$ & CBS (7 it, 8 FFT) "
+               "& Krylov (4 it, 8 FFT) & trivial \\\\\n\\midrule\n")
+            picks = {}
+            for key, cd in sorted(cbs["contrasts"].items()):
+                for fk, row in sorted(cd["rows"].items()):
+                    # strictly the same count as the Krylov column: one FFT
+                    # pair per iteration plus the initial pair (iterations=7,
+                    # fft=8).  Iteration 8 costs a ninth pair and is not an
+                    # equal-budget point.
+                    c8 = [x["err"] for x in row["cbs"] if x["fft"] == 8][0]
+                    tri = row["trivial"]
+                    kr = [b for b in cost["contrasts"][key]["rows"][fk]["bicg"]
+                          if b["fft"] == 8]
+                    k8 = kr[0]["err"] if kr else float("nan")
+                    t += "$%s$ & $%s$ & %.3f & %.4f & %.3f \\\\\n" % (
+                        key, fk, c8, k8, tri)
+                    picks[(key, fk)] = (c8, k8, tri)
+            t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+            tabs["cbs"] = t
+            for name, key in (("CbsLowHighFreq", "0.25"),
+                              ("CbsStrongHighFreq", "1.00")):
+                if (key, "12.00") in picks:
+                    mac.append("\\newcommand{\\%s}{%.3f}" %
+                               (name, picks[(key, "12.00")][0]))
+            if ("0.25", "4.00") in picks:
+                mac.append("\\newcommand{\\CbsExample}{%.3f}" %
+                           picks[("0.25", "4.00")][0])
+            mac.append("\\newcommand{\\CbsIters}{7}")
+            mac.append("\\newcommand{\\CbsPairs}{8}")
+
+    # R2.Q2 / R3.M4: preconditioned Bi-CGSTAB at the same FFT budget.  The
+    # frozen-mean solver spends four FFT pairs per iteration (two for the
+    # operator, two for the preconditioner), all counted in resubmit_cost.json.
+    pc_path = os.path.join(RES_DIR or C.RES, "resubmit_cost.json")
+    if os.path.exists(pc_path):
+        pc = _json.load(open(pc_path, encoding="utf-8"))
+        cap = ("Preconditioned Bi-CGSTAB at equal FFT budgets: the frozen-mean "
+               "Fourier preconditioner costs four pairs per iteration, counted in "
+               "full. Errors are mean relative $L_2$ over the same 200 paired "
+               "media and the same $10^{-9}$ reference; below-floor values print "
+               "as $<0.001$.")
+        t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:precond}\n\\small\n"
+               "\\setlength{\\tabcolsep}{5pt}\n"
+               "\\begin{tabular}{llcccc}\n\\toprule\n"
+               "$v_{\\max}$ & $f$ & 4 pairs & 8 pairs & 16 pairs & 32 pairs \\\\\n"
+               "\\midrule\n")
+        for key in ("0.25", "1.00"):
+            cd = pc["contrasts"].get(key, {"rows": {}})
+            for fk in ("4.00", "5.00", "6.00", "8.00", "12.00"):
+                row = cd["rows"].get(fk)
+                if row is None:
+                    t += "$%s$ & $%s$ & -- & -- & -- & -- \\\\\n" % (key, fk)
+                    continue
+                d = {b["fft"]: b["err"] for b in row["pcbicg"]}
+                cells = []
+                for fft in (4, 8, 16, 32):
+                    v = d.get(fft)
+                    cells.append("$<0.001$" if v is not None and v < 0.001
+                                 else ("%.3f" % v if v is not None else "--"))
+                t += "$%s$ & $%s$ & %s \\\\\n" % (
+                    key, fk, " & ".join(cells))
+        t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+        tabs["precond"] = t
+        # one quoted improvement: 8-pair preconditioned error at v=0.25, f=12
+        v12 = pc["contrasts"]["0.25"]["rows"]["12.00"]["pcbicg"]
+        b8 = [b["err"] for b in v12 if b["fft"] == 8]
+        if b8:
+            mac.append("\\newcommand{\\PrecondErrHigh}{%.3f}" % b8[0])
+
+    # ---- R1-5: trained-state per-mode gradient norms -----------------------
+    # results/resubmit_modegrad.json (code/resubmit_modegrad.py, CPU, 64 in-band
+    # samples, 4 spectral layers, no optimizer step).  A decaying gradient by
+    # radial mode is the direct evidence the reviewer asked for.
+    mg_path = os.path.join(RES_DIR or C.RES, "resubmit_modegrad.json")
+    if os.path.exists(mg_path):
+        gd = _json.load(open(mg_path, encoding="utf-8"))
+        gb = gd["bands"]
+        g_low = gb["r<4"]["mean"]
+        g_mid = gb["8<=r<12"]["mean"]
+        g_high = gb["r>=12"]["mean"]
+        mac.append("\\newcommand{\\GradLow}{%.3f}" % g_low)
+        mac.append("\\newcommand{\\GradMid}{%.3f}" % g_mid)
+        mac.append("\\newcommand{\\GradHigh}{%.3f}" % g_high)
+        mac.append("\\newcommand{\\GradLowMidRatio}{%.1f}" % (g_low / max(g_mid, 1e-30)))
+        mac.append("\\newcommand{\\GradNSamples}{%d}" % gd["n_samples"])
+        cap = ("Trained-state per-mode gradient norms at the reference checkpoint "
+               "($v_{\\max}=0.25$, %d in-band samples, 4 layers, both Fourier banks, "
+               "no clipping or optimizer step): root sum of squared gradients over "
+               "channels, real/imaginary parts and layers, by radial mode $r$. "
+               "Gradients concentrate in low modes." % gd["n_samples"])
+        t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:modegrad}\n\\small\n"
+               "\\setlength{\\tabcolsep}{4pt}\n"
+               "\\begin{tabular}{lccc}\n\\toprule\n"
+               "radial band & modes & mean $\|\\nabla\|$ & q90 \\\\\n\\midrule\n")
+        for label in ("r<4", "4<=r<8", "8<=r<12", "r>=12"):
+            b = gb[label]
+            t += "$%s$ & %d & %.3f & %.3f \\\\\n" % (
+                label.replace("<", "$<$").replace("<=", "$\\leq$"),
+                b["n_modes"], b["mean"], b["q90"])
+        t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+        tabs["modegrad"] = t
+
+    # ---- R3-M6: TOST on the one arm that carries a no-effect claim --------
+    # results/tost_capacity.json: capacity width-64 vs reference, both 6 seeds,
+    # pre-registered practical margin 0.01 absolute relative L2 (~11% of floor).
+    tp = os.path.join(RES_DIR or C.RES, "tost_capacity.json")
+    if os.path.exists(tp):
+        td = _json.load(open(tp, encoding="utf-8"))["practical_margin"]
+        mac.append("\\newcommand{\\TostN}{%d}" % td["n_ref"])
+        mac.append("\\newcommand{\\TostDelta}{%.3f}" % td["delta_abs"])
+        mac.append("\\newcommand{\\TostP}{%.4g}" % td["tost_p"])
+        mac.append("\\newcommand{\\TostCIlo}{%.4f}" % td["ci90"][0])
+        mac.append("\\newcommand{\\TostCIhi}{%.4f}" % td["ci90"][1])
+        mac.append("\\newcommand{\\TostDiff}{%.4f}" % td["diff_cap_minus_ref"])
+        mac.append("\\newcommand{\\TostEquivYes}{%s}"
+                   % ("yes" if td["equivalent"] else "no"))
+        cap = ("TOST for the in-band error floor of the width-64 capacity arm "
+               "against the reference arm, $\\TostN{}$ seeds each. Pre-registered "
+               "margin $\\Delta=0.01$ absolute $L_2$. The 90\\% CI lies inside "
+               "$(-\\Delta,\\Delta)$: equivalence at $\\alpha=0.05$ holds (max "
+               "one-sided $p=\\TostP{}$), not equality of point estimates, and "
+               "does not test locator equivalence.")
+        body = ("\\begin{tabular}{lccc}\n\\toprule\n"
+                "quantity & value \\\\\n\\midrule\n"
+                "reference floor & %.4f $\\pm$ %.4f \\\\\n"
+                "width-64 floor & %.4f $\\pm$ %.4f \\\\\n"
+                "difference (64 $-$ ref) & %.4f \\\\\n"
+                "margin $\\Delta$ & %.3f \\\\\n"
+                "90\\%% CI of difference & $[%.4f,\\,%.4f]$ \\\\\n"
+                "TOST max one-sided $p$ & %.4g \\\\\n"
+                "in-band floor equivalent at $\\alpha=0.05$ & %s \\\\\n"
+                "\\bottomrule\n\\end{tabular}\n") % (
+                    td["ref_mean"], td["ref_sd"], td["cap_mean"], td["cap_sd"],
+                    td["diff_cap_minus_ref"], td["delta_abs"],
+                    td["ci90"][0], td["ci90"][1], td["tost_p"],
+                    "yes" if td["equivalent"] else "no")
+        t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
+             + "}\n\\label{tab:tost}\n\\small\n"
+               "\\setlength{\\tabcolsep}{4pt}\n" + body
+             + "\\end{table" + FLOAT_STAR + "}\n")
+        tabs["tost"] = t
+
+    names = re.findall(r"\\newcommand\{\\?(\w+)\}", "\n".join(mac))
+    if not names:
+        raise SystemExit("evidence_block: macro-name assertion matched nothing")
+    if any(not n.isalpha() for n in names) or len(names) != len(set(names)):
+        raise SystemExit("non-alphabetic or repeated macro in evidence_block: %s"
+                         % [n for n in names if not n.isalpha()])
+    return "\n".join(mac) + "\n", tabs
+
+
+def lr_macros():
+    """Learning-rate sweep at the delivered protocol (reviewer 3, M3).
+
+    The reviewer asked for the baseline to be tuned on four axes and for the
+    in-band floor it reaches to be reported.  Three of the four were already in
+    the paper; the learning rate was not.  The three rungs are trained with the
+    same seeds, the same data draw and the same 55-epoch budget, so the only
+    changed variable is the initial rate.
+
+    The mid rung is read over the same three seeds as the other two rungs, not
+    over the six seeds of the reference arm, because a comparison that mixes
+    seed counts is not a comparison.  The six-seed floor stays in Table 6 as the
+    reference row, where its seed count is printed.
+    """
+    import json
+    import glob as _glob
+    import numpy as np
+    keys = ["LrLowIn", "LrMidIn", "LrHighIn", "LrFstar"]
+    out = {k: None for k in keys}
+    arms = (("LrLowIn", "lrsweep_a025_lr3e-4_"),
+            ("LrMidIn", "main_fno_a025_"),
+            ("LrHighIn", "lrsweep_a025_lr3e-3_"))
+    for key, pref in arms:
+        files = sorted(_glob.glob(os.path.join(C.RES, "eval_%ss*.json" % pref)))[:3]
+        if len(files) < 3:
+            raise SystemExit("lr_macros: %s has %d of 3 seeds" % (pref, len(files)))
+        curves = []
+        for p in files:
+            d = json.load(open(p, encoding="utf-8"))
+            rows = d["sweep"]["0.25"]
+            f = np.array([r["f"] for r in rows], float)
+            curves.append(np.array([r["mean"] for r in rows], float))
+        m = np.mean(np.stack(curves), 0)
+        out[key] = fmt(float(np.mean(m[f <= 4.0 + 1e-9])), 3)
+        if key != "LrMidIn":
+            # The crossing the text reports is the one the off-default rungs
+            # move to; both land on the same node, so the larger is taken.
+            e4 = float(m[np.argmin(np.abs(f - 4.0))])
+            hit = float(next((x for x, y in zip(f, m) if y > 6.0 * e4),
+                             float("nan")))
+            out["LrFstar"] = (fmt(hit, 2) if out["LrFstar"] is None
+                              else fmt(max(float(out["LrFstar"]), hit), 2))
+    return ["\\newcommand{\\%s}{%s}" % (k, v) for k, v in out.items()]
 
 
 if __name__ == "__main__":

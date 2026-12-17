@@ -48,14 +48,21 @@ def pc_bicgstab(matvec, precond, b, tol=1e-10, maxiter=400):
     Returns x, honest residual per sample, iterations per sample.
     """
     B = b.shape[0]
+    # The batch index is all that varies per sample, but `b` arrives as either
+    # (B,N,N) or (B,1,N,N) depending on how the incident field was broadcast.
+    # Writing the broadcast as [:, None, None] works only for the first rank and
+    # raised "size of tensor a (200) must match ... (64)" for the second, so the
+    # trailing singleton axes are built from b.dim() instead of assumed.
+    _sc = (slice(None),) + (None,) * (b.dim() - 1)
     y = torch.zeros_like(b)
     r = b - matvec(precond(y))
     r0 = r.clone()
     bnorm = torch.linalg.norm(b.reshape(B, -1), dim=1).clamp_min(1e-30)
     res = torch.linalg.norm(r.reshape(B, -1), dim=1) / bnorm
     done = res < tol
-    iters = torch.where(done, torch.zeros(B, dtype=torch.long),
-                        torch.full((B,), maxiter, dtype=torch.long))
+    iters = torch.where(done, torch.zeros(B, dtype=torch.long, device=b.device),
+                        torch.full((B,), maxiter, dtype=torch.long,
+                                   device=b.device))
 
     rho_old = torch.ones(B, dtype=b.dtype, device=b.device)
     alpha = torch.ones(B, dtype=b.dtype, device=b.device)
@@ -76,19 +83,19 @@ def pc_bicgstab(matvec, precond, b, tol=1e-10, maxiter=400):
         rho = torch.where(rho.abs() < 1e-300, torch.ones_like(rho), rho)
         beta = (rho / rho_old) * (alpha / omega)
         beta = torch.where(act, beta, torch.zeros_like(beta))
-        p = r + beta[:, None, None] * (p - omega[:, None, None] * v)
+        p = r + beta[_sc] * (p - omega[_sc] * v)
         v = matvec(precond(p))
         denom = ip(r0, v)
         alpha = rho / torch.where(denom.abs() < 1e-300, denom + 1e-30, denom)
         alpha = torch.where(act, alpha, torch.zeros_like(alpha))
-        s = r - alpha[:, None, None] * v
+        s = r - alpha[_sc] * v
         t = matvec(precond(s))
         tt = ip(t, t)
         omega = ip(t, s) / torch.where(tt.abs() < 1e-300, tt + 1e-30, tt)
         omega_step = torch.where(act, omega, torch.zeros_like(omega))
         omega = torch.where(act, omega, torch.ones_like(omega))
-        y = y + alpha[:, None, None] * p + omega_step[:, None, None] * s
-        r = s - omega_step[:, None, None] * t
+        y = y + alpha[_sc] * p + omega_step[_sc] * s
+        r = s - omega_step[_sc] * t
         rho_old = rho
         it_done = it + 1
         res = torch.linalg.norm(r.reshape(B, -1), dim=1) / bnorm

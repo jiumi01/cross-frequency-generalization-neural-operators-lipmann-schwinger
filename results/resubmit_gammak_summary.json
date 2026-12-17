@@ -1,0 +1,15 @@
+{
+ "n": 200,
+ "frequencies": 15,
+ "max_main_residual": 9.999809982580397e-10,
+ "max_fixed_residual": 9.922219900974407e-10,
+ "main_r1": 7.628314608963525,
+ "fixed_r1": 2.0322454949767472,
+ "main_edge_ratio": 5.886021789731463,
+ "fixed_edge_ratio": 1.6691678959618295,
+ "main_plateau": 0.9250531010147619,
+ "fixed_plateau": 1.3484995108492848,
+ "main_trivial_plateau": 0.9005581863193238,
+ "fixed_trivial_plateau": 1.3349123186423706,
+ "fixed_plateau_over_trivial": 1.0101783405675158
+}

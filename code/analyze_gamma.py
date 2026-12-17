@@ -46,7 +46,7 @@ macros = [
     ("GamAnchorR", "%.2f" % m2["r"]),
     ("GamAnchorPlat", "%.3f" % m2["plateau"]),
     ("GamHeadR", "%.2f" % head["r"]),
-    ("GamHeadPlat", "%.4f" % head["plateau"]),
+    ("GamHeadPlat", "%.6f" % head["plateau"]),
     ("GamTrainPlat", "%.3f" % trained_plat),
     ("GamTrainIn", "%.3f" % trained_in),
     ("GamGain", "%.0f" % gain),

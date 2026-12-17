@@ -80,7 +80,11 @@ def run(n, dev):
         psi256 = solve_at(v256, f, theta, 256, dev)
         psi64 = solve_at(v64, f, theta, 64, dev)
         t64 = psi64
-        t256 = downsample(downsample(psi256))
+        # Collocated target: node j of the 64 grid is node 4j of the 256 grid, so
+        # the two references sit at the same points.  The submitted run used
+        # downsample(downsample(psi256)), which registers the sample half a fine
+        # cell off the node and puts a rigid translation into delta.
+        t256 = psi256[:, ::4, ::4]
 
         a = flat(pred - t64)          # model error on the native grid
         b = flat(t64 - t256)          # discretisation difference

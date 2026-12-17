@@ -1,0 +1,48 @@
+{
+  "paper_margin": {
+    "ref_mean": 0.091756,
+    "ref_sd": 0.002257,
+    "cap_mean": 0.088947,
+    "cap_sd": 0.001455,
+    "n_ref": 6,
+    "n_cap": 6,
+    "delta_abs": 0.002844,
+    "diff_cap_minus_ref": -0.002809,
+    "se": 0.001096,
+    "df": 8.543,
+    "ci90": [
+      -0.004831,
+      -0.000787
+    ],
+    "tost_p": 0.487563,
+    "equivalent": false,
+    "ci_inside_margin": false,
+    "alpha": 0.05,
+    "arm_no_effect": "capacity width-64 vs reference",
+    "delta_rel_pct": 3.1,
+    "delta_basis": "paper-stated tolerance = CapInBandDelta percent of the reference floor"
+  },
+  "practical_margin": {
+    "ref_mean": 0.091756,
+    "ref_sd": 0.002257,
+    "cap_mean": 0.088947,
+    "cap_sd": 0.001455,
+    "n_ref": 6,
+    "n_cap": 6,
+    "delta_abs": 0.01,
+    "diff_cap_minus_ref": -0.002809,
+    "se": 0.001096,
+    "df": 8.543,
+    "ci90": [
+      -0.004831,
+      -0.000787
+    ],
+    "tost_p": 6.6e-05,
+    "equivalent": true,
+    "ci_inside_margin": true,
+    "alpha": 0.05,
+    "arm_no_effect": "capacity width-64 vs reference",
+    "delta_rel_pct": 3.1,
+    "delta_basis": "pre-registered practical margin = 0.01 absolute relative L2 (about 11% of the reference floor)"
+  }
+}

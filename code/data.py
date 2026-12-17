@@ -145,7 +145,7 @@ class CachedSet(torch.utils.data.Dataset):
 # survives, it is not caused by representation starvation.
 FF_K = 7
 
-def in_channels(emb="none", anchor="none", order=2, channels=None):
+def in_channels(emb="none", anchor="none", order=2, channels=None, no_f=False):
     """Input channel count for a given frequency embedding / anchor.
 
     base 4 = [v, Re psi_inc, Im psi_inc, f/F_MAX];  "ff" appends 2*FF_K
@@ -154,7 +154,7 @@ def in_channels(emb="none", anchor="none", order=2, channels=None):
     default order=2 reproduces the original four-channel anchor, so every
     existing checkpoint keeps loading with its original input width.
     """
-    n = 4 if emb == "none" else 4 + 2 * FF_K
+    n = (3 if no_f else 4) if emb == "none" else (3 if no_f else 4) + 2 * FF_K
     if anchor != "born":
         return n
     return n + 2 * (order if channels is None else channels)
@@ -231,7 +231,8 @@ def fourier_feats(f, K=FF_K):
     ang = 2 * np.pi * fn * (2.0 ** torch.arange(K, dtype=f.dtype, device=f.device))
     return torch.cat([torch.sin(ang), torch.cos(ang)], dim=1)
 
-def build_inputs(v, psi_inc, f, emb="none", anchor="none", born=None):
+def build_inputs(v, psi_inc, f, emb="none", anchor="none", born=None,
+                 no_f=False):
     """Network input tensor: [v, Re psi_inc, Im psi_inc, f/F_MAX].
 
     emb="ff" appends the Fourier-feature channels (in_channels("ff") total).
@@ -240,7 +241,10 @@ def build_inputs(v, psi_inc, f, emb="none", anchor="none", born=None):
     recomputing them would repeat the FFT work in the training step.
     """
     fin = (f / C.F_MAX).view(-1, 1, 1).expand(-1, v.shape[-2], v.shape[-1])
-    base = torch.stack([v, psi_inc.real, psi_inc.imag, fin], dim=1)
+    chans = [v, psi_inc.real, psi_inc.imag]
+    if not no_f:
+        chans.append(fin)
+    base = torch.stack(chans, dim=1)
     if emb == "ff":
         fe = fourier_feats(f)[:, :, None, None].expand(
             -1, -1, v.shape[-2], v.shape[-1])

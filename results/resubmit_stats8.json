@@ -1,0 +1,924 @@
+{
+ "task": "M6 eight-seed paired boundary statistics",
+ "alpha": 0.05,
+ "locator_margin": 0.25,
+ "inband_margin_fraction": 0.05,
+ "n_comparisons": 9,
+ "n_tests": 12,
+ "rows": [
+  {
+   "comparison": "capacity width 64 vs reference",
+   "family": "boundary_locators",
+   "endpoint": "onset",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "reference_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "capacity width 64 vs reference",
+   "family": "boundary_locators",
+   "endpoint": "step_midpoint",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "reference_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "capacity width 64 vs reference",
+   "family": "inband_secondary",
+   "endpoint": "inband_mean",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    0.08291990911019952,
+    0.08312104560102872,
+    0.0862438972196006,
+    0.08026777467863835,
+    0.08452430542240075,
+    0.08207552732649118,
+    0.08584694350941952,
+    0.08603178111591678
+   ],
+   "reference_values": [
+    0.0816880126686641,
+    0.08746888222291754,
+    0.08689430658825223,
+    0.08534703908787644,
+    0.0896723263880686,
+    0.0870205072700277,
+    0.08514994167263243,
+    0.08644169641611323
+   ],
+   "differences": [
+    0.0012318964415354156,
+    -0.004347836621888826,
+    -0.0006504093686516277,
+    -0.005079264409238088,
+    -0.005148020965667854,
+    -0.004944979943536529,
+    0.0006970018367870867,
+    -0.00040991530019644784
+   ],
+   "mean_diff": -0.0023314410413571088,
+   "sd_diff": 0.0027971174295602272,
+   "margin": 0.004310516951965952,
+   "p_signflip": 0.09375,
+   "p_floor": 0.0078125,
+   "p_tost": 0.04273215218659421,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 0.09375,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 1536 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "onset",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "reference_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 1536 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "step_midpoint",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "reference_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 1536 vs reference 12288",
+   "family": "inband_secondary",
+   "endpoint": "inband_mean",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    0.24601009960205145,
+    0.24310252564015522,
+    0.24952963172026016,
+    0.25188609137705664,
+    0.24688462318319332,
+    0.24756659279623128,
+    0.24655193667839995,
+    0.24685115308448718
+   ],
+   "reference_values": [
+    0.0816880126686641,
+    0.08746888222291754,
+    0.08689430658825223,
+    0.08534703908787644,
+    0.0896723263880686,
+    0.0870205072700277,
+    0.08514994167263243,
+    0.08644169641611323
+   ],
+   "differences": [
+    0.16432208693338735,
+    0.15563364341723768,
+    0.16263532513200793,
+    0.1665390522891802,
+    0.15721229679512472,
+    0.16054608552620359,
+    0.16140199500576752,
+    0.16040945666837397
+   ],
+   "mean_diff": 0.16108749272091039,
+   "sd_diff": 0.00354947216669957,
+   "margin": 0.004310516951965952,
+   "p_signflip": 0.0078125,
+   "p_floor": 0.0078125,
+   "p_tost": 0.9999999999997223,
+   "equivalent": false,
+   "significant": true,
+   "q_BH": 0.010416666666666666,
+   "significant_BH": true
+  },
+  {
+   "comparison": "data 3072 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "onset",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "reference_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 3072 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "step_midpoint",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "reference_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 3072 vs reference 12288",
+   "family": "inband_secondary",
+   "endpoint": "inband_mean",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    0.1742388311668143,
+    0.17432090608615533,
+    0.18168682279331905,
+    0.18008220149337434,
+    0.17648839083977344,
+    0.17752049999967426,
+    0.17666798323879626,
+    0.17824713246499635
+   ],
+   "reference_values": [
+    0.0816880126686641,
+    0.08746888222291754,
+    0.08689430658825223,
+    0.08534703908787644,
+    0.0896723263880686,
+    0.0870205072700277,
+    0.08514994167263243,
+    0.08644169641611323
+   ],
+   "differences": [
+    0.0925508184981502,
+    0.08685202386323779,
+    0.09479251620506682,
+    0.0947351624054979,
+    0.08681606445170484,
+    0.09049999272964655,
+    0.09151804156616383,
+    0.09180543604888312
+   ],
+   "mean_diff": 0.09119625697104389,
+   "sd_diff": 0.0030777924661501525,
+   "margin": 0.004310516951965952,
+   "p_signflip": 0.0078125,
+   "p_floor": 0.0078125,
+   "p_tost": 0.9999999999936396,
+   "equivalent": false,
+   "significant": true,
+   "q_BH": 0.010416666666666666,
+   "significant_BH": true
+  },
+  {
+   "comparison": "data 6144 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "onset",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "reference_values": [
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25,
+    4.25
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 6144 vs reference 12288",
+   "family": "boundary_locators",
+   "endpoint": "step_midpoint",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "reference_values": [
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125,
+    4.125
+   ],
+   "differences": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_diff": 0.0,
+   "sd_diff": 0.0,
+   "margin": 0.25,
+   "p_signflip": 1.0,
+   "p_floor": 0.0078125,
+   "p_tost": 0.0,
+   "equivalent": true,
+   "significant": false,
+   "q_BH": 1.0,
+   "significant_BH": false
+  },
+  {
+   "comparison": "data 6144 vs reference 12288",
+   "family": "inband_secondary",
+   "endpoint": "inband_mean",
+   "n": 8,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "arm_values": [
+    0.12467980159417998,
+    0.1288495977315936,
+    0.12952301293578003,
+    0.12805479977353468,
+    0.12628594414886837,
+    0.12741290308397032,
+    0.12293893261364738,
+    0.1256082744462233
+   ],
+   "reference_values": [
+    0.0816880126686641,
+    0.08746888222291754,
+    0.08689430658825223,
+    0.08534703908787644,
+    0.0896723263880686,
+    0.0870205072700277,
+    0.08514994167263243,
+    0.08644169641611323
+   ],
+   "differences": [
+    0.042991788925515875,
+    0.04138071550867606,
+    0.0426287063475278,
+    0.042707760685658236,
+    0.03661361776079977,
+    0.04039239581394262,
+    0.037788990941014955,
+    0.039166578030110075
+   ],
+   "mean_diff": 0.040458819251655675,
+   "sd_diff": 0.002408907067564279,
+   "margin": 0.004310516951965952,
+   "p_signflip": 0.0078125,
+   "p_floor": 0.0078125,
+   "p_tost": 0.9999999994742067,
+   "equivalent": false,
+   "significant": true,
+   "q_BH": 0.010416666666666666,
+   "significant_BH": true
+  }
+ ],
+ "pending": [
+  {
+   "comparison": "capacity width 96 vs reference",
+   "endpoint": "onset",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "capacity width 96 vs reference",
+   "endpoint": "step_midpoint",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "capacity width 96 vs reference",
+   "endpoint": "inband_mean",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 2 vs reference 20",
+   "endpoint": "onset",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 2 vs reference 20",
+   "endpoint": "step_midpoint",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 2 vs reference 20",
+   "endpoint": "inband_mean",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 8 vs reference 20",
+   "endpoint": "onset",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 8 vs reference 20",
+   "endpoint": "step_midpoint",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "mode budget 8 vs reference 20",
+   "endpoint": "inband_mean",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no frequency channel vs reference",
+   "endpoint": "onset",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no frequency channel vs reference",
+   "endpoint": "step_midpoint",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no frequency channel vs reference",
+   "endpoint": "inband_mean",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no normalisation vs reference",
+   "endpoint": "onset",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no normalisation vs reference",
+   "endpoint": "step_midpoint",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "comparison": "no normalisation vs reference",
+   "endpoint": "inband_mean",
+   "seeds": [
+    0,
+    1,
+    2,
+    6,
+    7
+   ],
+   "missing": [
+    3,
+    4,
+    5
+   ]
+  }
+ ]
+}

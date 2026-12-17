@@ -102,6 +102,18 @@ RULES_EN = [
      "double space inside a sentence"),
     ("dangling-open-paren", r"\([^)\n]{40,}\n", 0,
      "parenthesis left open across a line break"),
+    # A plural noun after the literal 1 is not a typo in the ordinary sense: in
+    # a methods sentence it reads as a replication claim.  The delivered
+    # supplement printed "1 seeds per arm" next to the single-seed default while
+    # the table beside it averaged three runs, so the string was both wrong
+    # grammar and a wrong count -- and no gate read it, because the count was a
+    # macro and the noun was literal.  The rule targets the pairing, not the
+    # number: a macro that expands to 1 is caught in the render, and the count
+    # itself is derived from the archive by make_results_tex.py.
+    ("one-plus-plural",
+     r"\b1\s+(?:seeds|epochs|runs|arms|models|samples|draws|passes|"
+     r"replicates|checkpoints|tests)\b", 0,
+     "plural noun after the literal 1"),
 ]
 
 RULES_CN = [

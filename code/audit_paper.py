@@ -803,6 +803,23 @@ def check_pdf(pdf):
     if chars < 5000:
         bad("%s: only %d characters extracted (text/encoding problem?)"
             % (os.path.basename(pdf), chars))
+    # The rendered text is the only place some defects exist.  A \\siTab{...}
+    # whose key the supplement never defines typesets a bold ??: the source
+    # contains no "??", no \\ref is involved, and LaTeX logs no warning, so
+    # check_placeholders() -- which reads the .tex -- reported clean while the
+    # string printed in the delivered Supplementary (Figure S14, a citation of
+    # a main-text-only table key).  Likewise "1 seeds": the count travels as a
+    # macro and the noun is literal, so the pairing appears only after
+    # expansion.  Assert on the extraction, not on the source.
+    txt = t.stdout or ""
+    ph = len(re.findall(r"\?\?", txt))
+    if ph:
+        bad("%s: %d unresolved '??' in the rendered text" % (os.path.basename(pdf), ph))
+    plural1 = re.findall(r"\b1\s+(?:seeds|epochs|runs|arms|models|samples|draws|"
+                         r"passes|replicates|checkpoints|tests)\b", txt)
+    if plural1:
+        bad("%s: plural noun after the literal 1: %s"
+            % (os.path.basename(pdf), sorted(set(plural1))[:4]))
 
 
 def check_figures(folder):
@@ -867,6 +884,15 @@ def main():
                                   "main.pdf")
         check_pdf(_delivered if os.path.exists(_delivered)
                   else os.path.join(folder, "main.pdf"))
+        # The supplement is a separate document and was never handed to this
+        # check, so its rendered text went unread: the ?? that reached Figure
+        # S14 sat in Supplementary.pdf while every gate reported on main.pdf.
+        _si = os.path.join(C.ROOT, "submission", "paper_%s" % lang,
+                           "SI_main.pdf")
+        if os.path.exists(_si):
+            check_pdf(_si)
+        else:
+            bad("%s: SI_main.pdf is missing from the delivered tree" % lang)
     print("\n=== summary ===")
     if FAIL:
         print("  %d FAILURES:" % len(FAIL))

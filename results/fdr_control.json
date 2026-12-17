@@ -1,0 +1,306 @@
+{
+  "method": "Benjamini-Hochberg step-up, q=0.05, within each reported family",
+  "alpha": 0.05,
+  "source": [
+    "results/paired.json",
+    "results/p0_checks.json",
+    "results/bax_read.json",
+    "results/cross_cond.json"
+  ],
+  "families": {
+    "architecture_paired": {
+      "n": 12,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "unet_base_vs_fno_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "unet_pmatch_vs_fno_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "unet_base_vs_fno_a100",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "unet_pmatch_vs_fno_a100",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "capw64_vs_fno_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "mode_m02_vs_m20_in",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "jump_fno_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "jump_fno_a100",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "jump_unet_base_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "jump_unet_pmatch_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "jump_don_a025",
+          "p": 9.999000099990002e-05,
+          "q": 0.00010908000109080001,
+          "reject": true
+        },
+        {
+          "label": "capw64_vs_fno_a025_in",
+          "p": 0.08589141085891411,
+          "q": 0.08589141085891411,
+          "reject": false
+        }
+      ],
+      "n_reject": 11,
+      "n_lost": 0
+    },
+    "grid_part_a": {
+      "n": 4,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "jump",
+          "p": 0.06458863593015322,
+          "q": 0.24396070120478042,
+          "reject": false
+        },
+        {
+          "label": "in_band",
+          "p": 0.12198035060239021,
+          "q": 0.24396070120478042,
+          "reject": false
+        },
+        {
+          "label": "plateau_gt5",
+          "p": 0.409316758501822,
+          "q": 0.5457556780024293,
+          "reject": false
+        },
+        {
+          "label": "plateau5",
+          "p": 0.8152960209073573,
+          "q": 0.8152960209073573,
+          "reject": false
+        }
+      ],
+      "n_reject": 0,
+      "n_lost": 0
+    },
+    "marmousi_windows": {
+      "n": 8,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "128/in_band",
+          "p": 0.019960871561998682,
+          "q": 0.08761880396875499,
+          "reject": false
+        },
+        {
+          "label": "128/plateau5",
+          "p": 0.03195193916477255,
+          "q": 0.08761880396875499,
+          "reject": false
+        },
+        {
+          "label": "128/plateau",
+          "p": 0.03285705148828312,
+          "q": 0.08761880396875499,
+          "reject": false
+        },
+        {
+          "label": "64/jump",
+          "p": 0.15150028422894415,
+          "q": 0.24637755827023028,
+          "reject": false
+        },
+        {
+          "label": "64/in_band",
+          "p": 0.19556893768122607,
+          "q": 0.24637755827023028,
+          "reject": false
+        },
+        {
+          "label": "64/plateau",
+          "p": 0.2112464367089594,
+          "q": 0.24637755827023028,
+          "reject": false
+        },
+        {
+          "label": "64/plateau5",
+          "p": 0.2155803634864515,
+          "q": 0.24637755827023028,
+          "reject": false
+        },
+        {
+          "label": "128/jump",
+          "p": 0.4900716241035121,
+          "q": 0.4900716241035121,
+          "reject": false
+        }
+      ],
+      "n_reject": 0,
+      "n_lost": 3
+    },
+    "surrogate_windows": {
+      "n": 8,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "64/plateau5_all",
+          "p": 0.002045514028248013,
+          "q": 0.008587015983687886,
+          "reject": true
+        },
+        {
+          "label": "128/jump_all",
+          "p": 0.0021467539959219716,
+          "q": 0.008587015983687886,
+          "reject": true
+        },
+        {
+          "label": "128/plateau5_all",
+          "p": 0.04687179824450773,
+          "q": 0.12499146198535395,
+          "reject": false
+        },
+        {
+          "label": "64/plateau5_nonoverlap",
+          "p": 0.09244639286900715,
+          "q": 0.1848927857380143,
+          "reject": false
+        },
+        {
+          "label": "64/jump_all",
+          "p": 0.11867225932343939,
+          "q": 0.18987561491750302,
+          "reject": false
+        },
+        {
+          "label": "128/jump_nonoverlap",
+          "p": 0.16540741474922263,
+          "q": 0.22054321966563017,
+          "reject": false
+        },
+        {
+          "label": "128/plateau5_nonoverlap",
+          "p": 0.2761495091259283,
+          "q": 0.3155994390010609,
+          "reject": false
+        },
+        {
+          "label": "64/jump_nonoverlap",
+          "p": 0.8589306562154787,
+          "q": 0.8589306562154787,
+          "reject": false
+        }
+      ],
+      "n_reject": 2,
+      "n_lost": 1
+    },
+    "born_head": {
+      "n": 8,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "a050/paired_bax_vs_ba/in_band",
+          "p": 3.8432937591822266e-10,
+          "q": 3.0746350073457813e-09,
+          "reject": true
+        },
+        {
+          "label": "a100/paired_bax_vs_ba/in_band",
+          "p": 6.4446363993445444e-09,
+          "q": 2.5778545597378178e-08,
+          "reject": true
+        },
+        {
+          "label": "a050/paired_bax_vs_ba/plateau",
+          "p": 2.8210224794870174e-06,
+          "q": 7.52272661196538e-06,
+          "reject": true
+        },
+        {
+          "label": "a100/paired_bax_vs_ba/plateau",
+          "p": 6.704115131912618e-06,
+          "q": 1.3408230263825235e-05,
+          "reject": true
+        },
+        {
+          "label": "a050/paired_bax_vs_main/plateau",
+          "p": 0.00014332249677321678,
+          "q": 0.00022931599483714686,
+          "reject": true
+        },
+        {
+          "label": "a050/paired_bax_vs_main/in_band",
+          "p": 0.00032704576367397034,
+          "q": 0.00043606101823196044,
+          "reject": true
+        },
+        {
+          "label": "a100/paired_bax_vs_main/in_band",
+          "p": 0.0004586628533151762,
+          "q": 0.0005241861180744871,
+          "reject": true
+        },
+        {
+          "label": "a100/paired_bax_vs_main/plateau",
+          "p": 0.04878086500148993,
+          "q": 0.04878086500148993,
+          "reject": true
+        }
+      ],
+      "n_reject": 8,
+      "n_lost": 0
+    },
+    "frequency_interaction": {
+      "n": 1,
+      "alpha": 0.05,
+      "rows": [
+        {
+          "label": "cross_cond/interaction_p",
+          "p": 0.39832754116258506,
+          "q": 0.39832754116258506,
+          "reject": false
+        }
+      ],
+      "n_reject": 0,
+      "n_lost": 0
+    }
+  }
+}

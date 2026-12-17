@@ -167,24 +167,30 @@ def snippets(text, pat, flags=0, width=60):
 # British spelling is the house style (measured: 4 behaviour, 9 normalis-,
 # 0 behavior, 0 normaliz-).  The list is pairs because the report should say
 # what to write, not only what is wrong.
-US_UK = [
-    (r"\bbehaviors?\b", "behaviour"),
-    (r"\bbehavioral\b", "behavioural"),
-    (r"\bnormaliz\w*\b", "normalis-"),
-    (r"\boptimiz\w*\b", "optimis-"),
-    (r"\borganiz\w*\b", "organis-"),
-    (r"\binitializ\w*\b", "initialis-"),
-    (r"\banalyz\w*\b", "analys-"),
-    (r"\bregulariz\w*\b", "regularis-"),
-    (r"\b(modeling|modeled)\b", "modelling / modelled"),
-    (r"\b(labeled|labeling)\b", "labelled / labelling"),
-    (r"\b(center|centers|centered|centering)\b", "centre"),
-    (r"\bcolor(ed|ing|s|map|bar)?\b", "colour"),
-    (r"\bartifact\w*\b", "artefact"),
-    (r"\bfavor\w*\b", "favour"),
-    (r"\bneighbor\w*\b", "neighbour"),
-    (r"\bdefense\b", "defence"),
-    (r"\blicense\b", "licence (noun)"),
+# One spelling per concept, and the spelling is the one the venue uses.
+# IEEE Access is set in US English, so the manuscript is written in it and the
+# rule reports the British variants.  The earlier table pointed the other way
+# and flagged 18 correct US spellings in main.tex while passing the British
+# ones, which is the failure mode a spelling gate must not have: it makes the
+# house style look like a defect.
+UK_US = [
+    (r"\bbehaviours?\b", "behavior"),
+    (r"\bbehavioural\b", "behavioral"),
+    (r"\bnormalis\w*\b", "normaliz-"),
+    (r"\boptimis\w*\b", "optimiz-"),
+    (r"\borganis\w*\b", "organiz-"),
+    (r"\binitialis\w*\b", "initializ-"),
+    (r"\banalys(e|ed|es|ing)\b", "analyz-"),
+    (r"\bregularis\w*\b", "regulariz-"),
+    (r"\b(modelling|modelled)\b", "modeling / modeled"),
+    (r"\b(labelled|labelling)\b", "labeled / labeling"),
+    (r"\bcentre(s|d)?\b", "center"),
+    (r"\bcolour(ed|ing|s|map|bar)?\b", "color"),
+    (r"\bartefact\w*\b", "artifact"),
+    (r"\bfavour\w*\b", "favor"),
+    (r"\bneighbour\w*\b", "neighbor"),
+    (r"\bdefence\b", "defense"),
+    (r"\blicence\b", "license (noun)"),
 ]
 
 # One concept, one spelling.  A pair is a violation only when BOTH forms are
@@ -223,9 +229,9 @@ BAD_UNICODE = {
 
 def rule_us_spelling(t):
     out = []
-    for pat, want in US_UK:
+    for pat, want in UK_US:
         for ln, snip in snippets(t, pat, re.I):
-            out.append((ln, "US spelling for %r: %s" % (want, snip)))
+            out.append((ln, "British spelling where US is house style (%r): %s" % (want, snip)))
     return out
 
 
@@ -266,8 +272,22 @@ def rule_sentence_opener(t):
 
 
 def rule_fig_abbrev(t):
-    return [(ln, "abbreviated cross-reference: %s" % snip)
-            for ln, snip in snippets(t, r"\bFigs?\.~?\s*(?:REF|\d)")]
+    """Either "Figure~\\ref{}" or "Fig.~\\ref{}" is fine; mixing them is not.
+
+    The earlier rule banned the abbreviation outright, which put the manuscript
+    at odds with the IEEE Access layout the text is set in: the class prints
+    "Fig. 3." in captions while the body was forced to write "Figure 3".  What
+    a reader actually trips over is inconsistency, so the rule now reports a
+    manuscript only when both forms appear in it.
+    """
+    long_form = re.findall(r"\bFigure~?\s*(?:REF|\d)", t)
+    short_form = re.findall(r"\bFigs?\.~?\s*(?:REF|\d)", t)
+    if not (long_form and short_form):
+        return []
+    hits = snippets(t, r"\bFigs?\.~?\s*(?:REF|\d)")
+    ln, snip = hits[0]
+    return [(ln, "mixed figure-reference style (%d 'Figure', %d 'Fig.'): %s"
+             % (len(long_form), len(short_form), snip))]
 
 
 def rule_untied_reference(t):
@@ -338,8 +358,8 @@ ADVISORY = {("in band", "in-band"), ("out of band", "out-of-band")}
 # self-test: every rule must fire on a bad sample and stay silent on a good one
 # ---------------------------------------------------------------------------
 FIXTURES = {
-    "us-spelling": ("the model behavior and its normalized error",
-                    "the model behaviour and its normalised error"),
+    "us-spelling": ("the model behaviour and its normalised error",
+                    "the model behavior and its normalized error"),
     "variant-pairs": ("each data set is paired; the dataset is reused",
                       "each data set is paired; the same set is reused"),
     "doubled-word": ("the the operator is trained",
@@ -347,7 +367,8 @@ FIXTURES = {
     "contraction": ("it doesn't converge", "it does not converge"),
     "sentence-opener": ("Done. And the error falls.",
                         "Done, and the error falls."),
-    "fig-abbrev": ("as shown in Fig.~\\ref{fig:main}", "as shown in Figure~\\ref{fig:main}"),
+    "fig-abbrev": ("as shown in Fig.~\\ref{fig:main} and Figure~\\ref{fig:x}",
+                   "as shown in Fig.~\\ref{fig:main}"),
     "untied-reference": ("see Section \\ref{sec:x}", "see Section~\\ref{sec:x}"),
     "bad-unicode": ("the step is 3\u00d7 larger", "the step is $3\\times$ larger"),
     "et-al": ("Smith et al report", "Smith et al. report"),

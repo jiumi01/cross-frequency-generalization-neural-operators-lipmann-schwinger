@@ -23,7 +23,7 @@ import models as M
 
 
 def build(n_grid, k, theta, v, device, emb="none", anchor="none", order=2,
-          channels=None):
+          channels=None, no_f=False):
     """Build one evaluation cell.
 
     HEAD SEMANTICS (the fit-depth/sum-depth defect, fixed here): the analytic
@@ -42,10 +42,11 @@ def build(n_grid, k, theta, v, device, emb="none", anchor="none", order=2,
     psi_inc = P.incident_plane_wave(n_grid, k, theta, device).to(torch.complex64)
     vf = v.float()
     if anchor == "none":
-        return D.build_inputs(vf, psi_inc, (k / (2 * np.pi)), emb=emb), psi_inc
+        return (D.build_inputs(vf, psi_inc, (k / (2 * np.pi)), emb=emb,
+                               no_f=no_f), psi_inc)
     born = D.born_series(vf, k, theta, order=order)
     x = D.build_inputs(vf, psi_inc, (k / (2 * np.pi)), emb=emb,
-                       anchor=anchor, born=born[:channels])
+                       anchor=anchor, born=born[:channels], no_f=no_f)
     return x, psi_inc, born
 
 
@@ -61,7 +62,8 @@ def load_model(ckpt_path, device):
     kw = dict(in_ch=D.in_channels(cfg.get("f_emb", "none"),
                                   cfg.get("anchor", "none"),
                                   cfg.get("anchor_order", 2),
-                                  cfg.get("anchor_channels")), out_ch=2)
+                                  cfg.get("anchor_channels"),
+                                  cfg.get("no_f", False)), out_ch=2)
     if name in ("fno", "fno-film"):
         kw.update(width=cfg["width"], modes=cfg["modes"], n_layers=cfg["layers"],
                   proj=cfg["proj"], norm=cfg.get("norm", "none"))
@@ -69,6 +71,11 @@ def load_model(ckpt_path, device):
         kw.update(width=cfg["width"], p=cfg["p"], n_grid=C.N)
     elif name == "unet":
         kw.update(base=cfg["base"], depth=3)
+    elif name == "mscale":
+        kw.update(width=cfg["width"], modes=cfg["modes"],
+                  n_layers=cfg["layers"], proj=cfg["proj"],
+                  norm=cfg.get("norm", "none"),
+                  n_subnets=int(cfg.get("n_subnets", 8)))
     model = M.build_model(name, **kw).to(device)
     model.load_state_dict(ck["model"])
     model.eval()
@@ -112,17 +119,18 @@ def parse_name(name):
 @torch.no_grad()
 def eval_cell(model, f, vmax, n=200, device="cuda", seed=50000, f_lo=None, f_hi=None,
               gamma=None, emb="none", anchor="none", ab=None, order=2,
-              channels=None):
+              channels=None, no_f=False):
     gamma = C.GAMMA if gamma is None else gamma
     d = D.sample_batch(n, seed, device, f_lo=f_lo, f_hi=f_hi, vmax_lo=vmax,
                        vmax_hi=vmax, f_fixed=(None if f is None else f),
                        return_info=True, gamma=gamma)
     if anchor == "none":
-        x, psi_inc = build(C.N, d["k"], d["theta"], d["v"], device, emb=emb)
+        x, psi_inc = build(C.N, d["k"], d["theta"], d["v"], device, emb=emb,
+                           no_f=no_f)
     else:
         x, psi_inc, born = build(C.N, d["k"], d["theta"], d["v"], device,
                                  emb=emb, anchor=anchor, order=order,
-                                 channels=channels)
+                                 channels=channels, no_f=no_f)
     o = model(x)
     u = torch.complex(o[:, 0], o[:, 1])
     if anchor == "born":
@@ -156,6 +164,7 @@ def evaluate_run(name, ckpt, arm, arch, seed, tag, n, gamma, device, out_dir):
     anchor = ck["cfg"].get("anchor", "none")
     aorder = ck["cfg"].get("anchor_order", 2)
     achannels = ck["cfg"].get("anchor_channels")
+    no_f = bool(ck["cfg"].get("no_f", False))
     ab = ck.get("anchor_ab", None)
     if anchor == "born" and ab is None:
         raise SystemExit("%s: anchor=born but the checkpoint carries no "
@@ -173,7 +182,7 @@ def evaluate_run(name, ckpt, arm, arch, seed, tag, n, gamma, device, out_dir):
     # archive without "full" as stale, so no truncated-scored number can sit
     # beside a full-scored one in any table assembled from results/.
     res = dict(name=name, run=name, arch=arch, arm=arm, seed=seed, tag=tag,
-               f_emb=emb, anchor=anchor, anchor_order=aorder,
+               f_emb=emb, no_f=no_f, anchor=anchor, anchor_order=aorder,
                anchor_channels=achannels, head_semantics="full",
                params=int(ck["cfg"]["params"]), ckpt_epoch=ck.get("epoch"),
                ckpt_val=ck.get("val"), f_test=C.F_TEST, n=n, gamma=gkey,
@@ -190,7 +199,8 @@ def evaluate_run(name, ckpt, arm, arch, seed, tag, n, gamma, device, out_dir):
     for vi, vmax in enumerate(C.VMAX_LIST):
         e, _ = eval_cell(model, None, vmax, n=n, device=device, seed=70000 + vi,
                          f_lo=1.0, f_hi=4.0, gamma=gamma, emb=emb,
-                         anchor=anchor, ab=ab, order=aorder, channels=achannels)
+                         anchor=anchor, ab=ab, order=aorder, channels=achannels,
+                         no_f=no_f)
         per_ib[vi] = e
         res["in_band"].append(dict(vmax=vmax, mean=float(e.mean()),
                                    std=float(e.std()), median=float(np.median(e)),
@@ -202,7 +212,7 @@ def evaluate_run(name, ckpt, arm, arch, seed, tag, n, gamma, device, out_dir):
         for fi, f in enumerate(C.F_TEST):
             e, _ = eval_cell(model, f, vmax, n=n, device=device, seed=60000 + vi,
                              gamma=gamma, emb=emb, anchor=anchor, ab=ab,
-                             order=aorder, channels=achannels)
+                             order=aorder, channels=achannels, no_f=no_f)
             per[vi, fi] = e
             rows.append(dict(f=f, mean=float(e.mean()), std=float(e.std()),
                              sem=float(e.std() / np.sqrt(len(e))),
@@ -311,7 +321,13 @@ def main():
                 continue
             names.append((nm, ck))
     else:
-        names.append((a.name or "custom", a.ckpt))
+        # --name without --ckpt resolves to that run's own checkpoint.  Passing
+        # None through to torch.load raises "'NoneType' object has no attribute
+        # 'seek'", which reads as a corrupt checkpoint when the file is fine.
+        ck = a.ckpt
+        if ck is None and a.name:
+            ck = os.path.join(C.RUNS, a.name, "checkpoint.pt")
+        names.append((a.name or "custom", ck))
 
     # Sharding lets the (embarrassingly parallel, run-independent) evaluation
     # be spread over several processes.  Each run owns its own files, so the

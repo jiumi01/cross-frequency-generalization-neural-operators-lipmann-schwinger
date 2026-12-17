@@ -164,7 +164,13 @@ def align_delivered_pdfs():
 
 
 if __name__ == "__main__":
-    for sub in ("code", "paper/en", "paper/cn"):
+    # results/ joined the list on 2026-12-11.  It had been copied by hand, so
+    # every seed extension and every new arm landed in results/ and never in the
+    # archive, while check_delivery_texts compared the two and reported the
+    # archive as "missing seeds [3,4,5]" for six arms and absent for four more.
+    # The archive is cited as the place the tables can be regenerated from, so a
+    # hand-copied results/ is the same defect as a hand-copied number.
+    for sub in ("code", "paper/en", "paper/cn", "results"):
         sync_tree(sub)
     align_delivered_pdfs()
     write_manifest()
