@@ -1,0 +1,74 @@
+{
+ "task": "gammak_probe",
+ "n": 8,
+ "f": 12.0,
+ "vmax": 0.25,
+ "device": "cpu",
+ "protocol_note": "theta = 0, eight media, tolerance 1e-9; the iteration budget is the variable",
+ "rows": [
+  {
+   "gamma": 0.05,
+   "tag": "main protocol gamma=0.05",
+   "maxiter": 10,
+   "max_res": 6.761738581942749e-05,
+   "seconds": 3.3,
+   "finite": true
+  },
+  {
+   "gamma": 0.05,
+   "tag": "main protocol gamma=0.05",
+   "maxiter": 40,
+   "max_res": 9.120911087757923e-10,
+   "seconds": 2.63,
+   "finite": true
+  },
+  {
+   "gamma": 0.05,
+   "tag": "main protocol gamma=0.05",
+   "maxiter": 200,
+   "max_res": 9.120911087757923e-10,
+   "seconds": 12.1,
+   "finite": true
+  },
+  {
+   "gamma": 0.05,
+   "tag": "main protocol gamma=0.05",
+   "maxiter": 800,
+   "max_res": 9.120911087757923e-10,
+   "seconds": 15.87,
+   "finite": true
+  },
+  {
+   "gamma": 0.004166666666666667,
+   "tag": "gamma*k constant (gamma=0.05/12)",
+   "maxiter": 10,
+   "max_res": 0.08732487544893978,
+   "seconds": 3.44,
+   "finite": true
+  },
+  {
+   "gamma": 0.004166666666666667,
+   "tag": "gamma*k constant (gamma=0.05/12)",
+   "maxiter": 40,
+   "max_res": 0.0085575335164248,
+   "seconds": 15.09,
+   "finite": true
+  },
+  {
+   "gamma": 0.004166666666666667,
+   "tag": "gamma*k constant (gamma=0.05/12)",
+   "maxiter": 200,
+   "max_res": 0.002340239482747639,
+   "seconds": 73.68,
+   "finite": true
+  },
+  {
+   "gamma": 0.004166666666666667,
+   "tag": "gamma*k constant (gamma=0.05/12)",
+   "maxiter": 800,
+   "max_res": 5.186411393488368e-07,
+   "seconds": 157.99,
+   "finite": true
+  }
+ ]
+}

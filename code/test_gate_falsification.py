@@ -46,10 +46,12 @@ import hashlib
 import tempfile
 import contextlib
 import importlib.util
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audit_paper as A
 import check_claims as K
+import check_delivered_sources as D
 
 MACROS = (
     "\\newcommand{\\Good}{0.123}\n"
@@ -605,6 +607,122 @@ def _tree_fingerprint():
     return out
 
 
+def probe_letter_resolver():
+    """probe 32: the response letter's symbolic cross-references.
+
+    The letter writes {M:sec:...} / {M:tab:...} / {SI:...} and the number is
+    read from main.aux.  Four ways this goes wrong, each reproduced here:
+
+      * a TeX tie survives into Word ("Section~IV" printed with the tilde);
+      * a label the manuscript no longer defines -- must abort, not print a
+        neighbour that happens to exist;
+      * an SI record key that no longer exists -- same;
+      * a token that reaches the saved docx -- the post-build scan must refuse
+        it, because a visible {M:...} is worse than a wrong number.
+    """
+    import importlib
+    gen = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "resubmit-workbuddy", "_gen")
+    if gen not in sys.path:
+        sys.path.insert(0, gen)
+    B = importlib.import_module("build")
+
+    tie_free = "~" not in B.refs("Section~{M:sec:exp}")
+    resolves = B.refs("{M:tab:summary}").isdigit()
+
+    def dies(txt):
+        try:
+            B.refs(txt)
+        except SystemExit:
+            return True
+        return False
+
+    scan_ok = True
+    try:
+        B.check_no_placeholders("Section IV, Table 6")
+    except SystemExit:
+        scan_ok = False
+    scan_bad = False
+    try:
+        B.check_no_placeholders("Section {M:sec:exp}")
+    except SystemExit:
+        scan_bad = True
+    return dict(tie=tie_free, resolves=resolves,
+                bad_label=dies("{M:sec:no_such_label}"),
+                bad_si=dies("{SI@sec:no_such_record}"),
+                scan_ok=scan_ok, scan_bad=scan_bad)
+
+
+def probe_delivered_sources():
+    """probe 33: the LaTeX shipped next to the PDF is the LaTeX it was built from.
+
+    Reproduces the round-7 defect: the manuscript was reorganised and the PDF
+    rebuilt, but resubmit-workbuddy/Revised-Manuscript.tex -- listed in the
+    Checklist "for convenience" -- still carried the old \\section list, and
+    LaTeX-source.zip carried a main.bbl from before the reordering.  Both live
+    outside paper/en/, which is all the other gates read, so both passed.
+
+    Expected: the tree built from the real files is accepted; a renamed
+    section in the delivered .tex is rejected; a stale main.bbl inside the
+    source archive is rejected; and a missing archive is rejected rather than
+    skipped.
+    """
+    root = A.C.ROOT
+    src = os.path.join(root, "paper", "en")
+    tmp = tempfile.mkdtemp(prefix="_delsrc_")
+    out = {}
+    try:
+        os.makedirs(os.path.join(tmp, "paper", "en"))
+        os.makedirs(os.path.join(tmp, "resubmit-workbuddy"))
+        for name in ("main.tex", "main.bbl", "SI_main.tex"):
+            shutil.copy2(os.path.join(src, name),
+                         os.path.join(tmp, "paper", "en", name))
+        raw = open(os.path.join(src, "main.tex"), "rb").read()
+        main = raw.decode("utf-8").replace("\r\n", "\n")
+        # The clean copy is written as raw bytes.  The manuscript in this
+        # working tree carries CRLF line endings, and a text-mode rewrite would
+        # normalise them to LF -- the probe would then report the gate as
+        # broken on a byte difference that the gate is right to flag.
+        open(os.path.join(tmp, "resubmit-workbuddy", "Revised-Manuscript.tex"),
+             "wb").write(raw)
+        with zipfile.ZipFile(os.path.join(tmp, "resubmit-workbuddy",
+                                          "LaTeX-source.zip"), "w") as z:
+            for name in ("main.tex", "main.bbl"):
+                z.write(os.path.join(src, name), "paper_en/" + name)
+        with zipfile.ZipFile(os.path.join(tmp, "resubmit-workbuddy",
+                                          "Supplementary.zip"), "w") as z:
+            z.write(os.path.join(src, "SI_main.tex"), "SI_main.tex")
+
+        out["clean"] = not D.check(tmp)[0]
+
+        # a section renamed in the shipped convenience copy only
+        stale = main.replace("\\section{Factors Governing the Boundary}",
+                             "\\section{Experiments}", 1)
+        out["edit_applied"] = stale != main
+        open(os.path.join(tmp, "resubmit-workbuddy", "Revised-Manuscript.tex"),
+             "w", encoding="utf-8", newline="").write(stale)
+        f = D.check(tmp)[0]
+        out["section_caught"] = any("section list" in x for x in f)
+
+        # restored, then a stale build product inside the archive
+        open(os.path.join(tmp, "resubmit-workbuddy", "Revised-Manuscript.tex"),
+             "wb").write(raw)
+        with zipfile.ZipFile(os.path.join(tmp, "resubmit-workbuddy",
+                                          "LaTeX-source.zip"), "w") as z:
+            z.write(os.path.join(src, "main.tex"), "paper_en/main.tex")
+            z.writestr("paper_en/main.bbl", "% stale\\n")
+        f = D.check(tmp)[0]
+        out["bbl_caught"] = any("main.bbl" in x for x in f)
+
+        # and an absent archive must be a failure, not a skip
+        os.remove(os.path.join(tmp, "resubmit-workbuddy", "LaTeX-source.zip"))
+        f = D.check(tmp)[0]
+        out["missing_caught"] = any("LaTeX-source.zip is missing" in x for x in f)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
 def main():
     before = _tree_fingerprint()
     d = tempfile.mkdtemp(prefix="_gate_probe_")
@@ -824,8 +942,9 @@ def main():
     sr = probe_si_refs()
     if all(sr.values()):
         print("PROBE 25: the real map accepted; a hand-renumbered map, an "
-              "undefined key, a reintroduced literal, a key naming the wrong "
-              "float and a dropped S prefix all rejected")
+              "undefined key, an undefined key used inside the SI itself, a "
+              "reintroduced literal, a key naming the wrong float and a "
+              "dropped S prefix all rejected")
     else:
         print("PROBE 25: MISBEHAVED %s" % sr)
 
@@ -890,6 +1009,18 @@ def main():
     else:
         print("PROBE 31: MISBEHAVED %s" % sg)
 
+    lx = probe_letter_resolver()
+    print("-- probe 32 (the letter's cross-reference resolver) --")
+    print("PROBE 32: %s" % lx)
+
+    print("-- probe 33 (the LaTeX shipped next to the PDF) --")
+    t33 = probe_delivered_sources()
+    if all(t33.values()):
+        print("PROBE 33: the real tree accepted; a renamed section, a stale "
+              "main.bbl in the archive and a missing archive all rejected")
+    else:
+        print("PROBE 33: MISBEHAVED %s" % t33)
+
     good = (caught and ignored and named and duped and good3 and bad3 and fin3
             and good4 and bad4t and bad4c and all(sty.values())
             and all(fb.values())
@@ -918,7 +1049,9 @@ def main():
             and all(dt.values())
             and all(fp.values())
             and all(pr.values())
-            and all(sg.values()))
+            and all(sg.values())
+            and all(lx.values())
+            and all(t33.values()))
     after = _tree_fingerprint()
     touched = sorted(k for k, v in after.items() if before.get(k) != v)
     if touched:
@@ -2192,9 +2325,16 @@ def probe_surrogate_gate():
             # whatever the current wrapping happens to be.
             def reflow(t):
                 flat = " ".join(t.split())
-                key = "in the mean, but not sample by sample"
+                # The anchor is read from the manuscript, and it moved when the
+                # qualification was reworded from "in the mean, but not sample
+                # by sample" to "on average instead of the inequality holding
+                # sample by sample".  The assertion is deliberate: a probe whose
+                # anchor silently misses runs the gate on an unmodified file and
+                # then reports the gate as broken.
+                key = "pointwise it fails"
                 assert key in flat, "anchor for the reflow probe is gone"
-                return flat.replace(key, "in the mean, but not\nsample by sample", 1)
+                return flat.replace(key,
+                                    "pointwise it\nfails", 1)
 
             out["text_reflow_silent"] = not text_fires(mutator=reflow)
         del SG.FAIL[:]
@@ -2398,6 +2538,23 @@ def probe_si_refs():
         rc, log = run()
         out["no_s_prefix"] = (rc != 0 and "S prefix" in log)
         put(si_tex, si_src)
+
+        # The same silent failure one document over. Rule 3 only ever looked
+        # at the main text, so a caption inside the SI that reached for a
+        # main-text-only key (\siTab{tab:fftcost}) typeset a bold ?? and the
+        # build reported clean; that string reached the delivered
+        # Supplementary.pdf (Figure S14). The mutation appends the citation
+        # to the SI body rather than editing a real caption, so it cannot be
+        # confused with a caption-vocabulary question.
+        si_mut = si_src.replace(
+            "\\end{document}",
+            "Probe: printed as $<0.001$ in Tables~\\siTab{tab:fftcost}.\n"
+            "\\end{document}")
+        assert si_mut != si_src, "the in-SI undefined-key mutation did not land"
+        put(si_tex, si_mut)
+        rc, log = run()
+        out["undefined_key_in_si"] = (rc != 0 and "SI source cites" in log)
+        put(si_tex, si_src)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return out
@@ -2590,7 +2747,12 @@ def probe_prose():
 
         cases = {
             # a word this manuscript spells the British way
-            "us_spelling": lambda s: s.replace("normalised", "normalized", 1),
+            # Mutate toward the violation, not away from it: the house style
+            # is American, so the trigger is behavior -> behaviour.  The probe
+            # used to write the inverse ("normalised" -> "normalized") and went
+            # red once the manuscript no longer contained "normalised": the
+            # substitution silently missed and the probe blamed the gate.
+            "us_spelling": lambda s: s.replace("behavior", "behaviour", 1),
             "doubled": lambda s: s.replace(
                 r"\end{document}", "The the operator converges.\n"
                 r"\end{document}", 1),
@@ -2699,8 +2861,12 @@ def probe_float_place():
     # A pointer into the supplement must not be read as a caption, and a real
     # caption on the same page must still be read.  The two are asserted
     # together: a pattern that dropped both would silence the gate.
-    page = ("Figure 6. Training-band-width ablation. The full sweep is "
-            "Supplementary Table 16. Table 3. Generalization cliff per arm.")
+    # IEEE shapes, which is what the delivered build typesets: a caption is
+    # "FIGURE 6" / "TABLE 3" in capitals.  The probe carried the older MDPI
+    # shapes ("Figure 6." / "Table 3."), which the gate deliberately stopped
+    # counting, so the mutation exercised nothing and reported the gate blind.
+    page = ("FIGURE 6. Training-band-width ablation. The full sweep is "
+            "Supplementary Table 16. TABLE 3. Generalization cliff per arm.")
     got = F.captions_in(page, "en")
     out["si_not_a_caption"] = (("Table", 16) not in got
                                and ("Table", 3) in got

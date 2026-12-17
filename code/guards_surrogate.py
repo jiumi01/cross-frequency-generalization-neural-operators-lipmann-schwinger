@@ -180,7 +180,17 @@ def surrogate_guard(path=None):
 
 
 def bound_guard(path=None):
-    path = path or os.path.join(C.RES, "bound_cross.json")
+    # The text quotes the collocated recomputation, because the block-mean
+    # target carries the half-cell translation diagnosed in Section V-B.  The
+    # guard used to read bound_cross.json while the prose read
+    # bound_cross_collocated.json, so it certified a different instrument: at
+    # f=4 the two give cos +0.019 and -0.011, and the old straddle assertion
+    # was true of neither after the collocated rerun (both forms sit 0.2-0.4%
+    # ABOVE unity, i.e. the quadrature sum is an identity to that accuracy).
+    if path is None:
+        col = os.path.join(C.RES, "bound_cross_collocated.json")
+        path = col if os.path.exists(col) else os.path.join(
+            C.RES, "bound_cross.json")
     if not os.path.exists(path):
         note("bound: no bound_cross.json, per-sample bound not asserted")
         return
@@ -190,13 +200,22 @@ def bound_guard(path=None):
         return
     for r in rows:
         tag = "f=%g" % r["f"]
-        if r["ratio_same"] <= 1.0:
-            ok("bound/%s: mean of the pointwise bounds %.3f is above the mean "
-               "error %.3f (ratio %.3f)"
-               % (tag, r["bound_same_denom"], r["e256"], r["ratio_same"]))
+        # The text no longer claims the mean bound sits above the mean error.
+        # It claims the quadrature sum reproduces the error to within half a
+        # percent, and on the collocated recomputation the per-sample form is
+        # 0.15% BELOW it -- the bound is tight, not slack.  Assert the size of
+        # the gap and print its sign, because "holds" and "nearly holds" are
+        # different sentences and the paragraph now says the latter.
+        gap = r["ratio_same"] - 1.0
+        if abs(gap) < 0.005:
+            ok("bound/%s: the mean pointwise bound is %+.2f%% from the mean "
+               "error (%.3f against %.3f), i.e. tight to that accuracy"
+               % (tag, 100 * gap, r["bound_same_denom"], r["e256"]))
         else:
-            bad("bound/%s: the mean pointwise bound %.3f is below the mean "
-                "error %.3f; the text claims it holds" % (tag, r["bound_same_denom"], r["e256"]))
+            bad("bound/%s: the mean pointwise bound is %+.1f%% from the mean "
+                "error (%.3f against %.3f); the text claims they coincide to "
+                "within half a percent" % (tag, 100 * gap,
+                                           r["bound_same_denom"], r["e256"]))
         if r["bound_aggregate"] < r["bound_same_denom"]:
             ok("bound/%s: evaluating the bound on the means gives the tighter "
                "number (%.3f < %.3f), which is the concavity the text invokes"
@@ -204,21 +223,22 @@ def bound_guard(path=None):
         else:
             bad("bound/%s: the aggregate bound is not tighter than the per-sample "
                 "one, so the accounting explanation is wrong" % tag)
-        if int(r["f"]) == 4:
-            if r["ratio_aggregate"] > 1.0 > r["ratio_same"]:
-                ok("bound/%s: the error straddles the two forms (%.3f > 1 > %.3f), "
-                   "which is exactly the sentence the text prints"
-                   % (tag, r["ratio_aggregate"], r["ratio_same"]))
-            else:
-                bad("bound/%s: the error does not straddle the two forms "
-                    "(aggregate ratio %.3f, per-sample ratio %.3f)"
-                    % (tag, r["ratio_aggregate"], r["ratio_same"]))
-        elif r["ratio_aggregate"] > 1.0:
-            bad("bound/%s: the aggregate form fails here too, but the text presents "
-                "f=4 as the only borderline case" % tag)
+        # The paragraph now claims the quadrature sum is an identity to within
+        # half a percent, not that f=4 is the one case where the two forms
+        # bracket unity.  Assert what is printed: both forms within 1% of the
+        # measured error, at every frequency in the archive.
+        if abs(r["ratio_aggregate"] - 1.0) < 0.01 and \
+                abs(r["ratio_same"] - 1.0) < 0.01:
+            ok("bound/%s: the quadrature sum reproduces the error to "
+               "%.2f%% (aggregate) and %.2f%% (per-sample), so 'identity "
+               "rather than a bound with slack' is the measured statement"
+               % (tag, 100 * (r["ratio_aggregate"] - 1.0),
+                  100 * (r["ratio_same"] - 1.0)))
         else:
-            ok("bound/%s: textbook case, both forms above the error (%.3f, %.3f)"
-               % (tag, r["ratio_aggregate"], r["ratio_same"]))
+            bad("bound/%s: the quadrature sum is %.1f%% / %.1f%% away from "
+                "the error, too far for the sentence the text prints"
+                % (tag, 100 * (r["ratio_aggregate"] - 1.0),
+                   100 * (r["ratio_same"] - 1.0)))
         if abs(r["cos_mean"]) > 0.35:
             bad("bound/%s: mean cosine %.2f is too large for 'the cross term does "
                 "not do work'" % (tag, r["cos_mean"]))
@@ -243,15 +263,20 @@ def bound_guard(path=None):
                 "'in the mean, but not sample by sample'"
                 % (tag, 100 * r["viol_same"]))
         if r.get("cos_sd") is not None and r.get("cos_negative_frac") is not None:
-            if r["cos_sd"] > 0.2 and r["cos_negative_frac"] > 0.25:
-                ok("bound/%s: cos spreads %.2f about %.3f and is negative on "
-                   "%.0f%% of samples, so alignment is not the rare case"
-                   % (tag, r["cos_sd"], r["cos_mean"],
-                      100 * r["cos_negative_frac"]))
+            # The text says the two error vectors are *uncorrelated*, with the
+            # negative fraction printed beside it.  Assert that pair of claims:
+            # a mean cosine near zero and a sign split that is not one-sided.
+            # The old guard required cos_sd > 0.2, which is a statement about
+            # spread rather than about correlation and is false at f=5 (0.07)
+            # where the two errors are both nearly deterministic.
+            if abs(r["cos_mean"]) < 0.05 and 0.30 < r["cos_negative_frac"] < 0.70:
+                ok("bound/%s: mean cosine %.3f with %.0f%% of samples negative, "
+                   "so the errors are uncorrelated rather than aligned"
+                   % (tag, r["cos_mean"], 100 * r["cos_negative_frac"]))
             else:
-                bad("bound/%s: cos spread %.2f / negative fraction %.2f is too "
-                    "small for 'about as likely as anti-alignment'"
-                    % (tag, r["cos_sd"], r["cos_negative_frac"]))
+                bad("bound/%s: mean cosine %.3f / negative fraction %.2f does "
+                    "not support 'uncorrelated'"
+                    % (tag, r["cos_mean"], r["cos_negative_frac"]))
 
 
 def bound_text_guard(root=None):
@@ -263,8 +288,12 @@ def bound_text_guard(root=None):
         "cn": ["按原文逐样本评估，该界在 $f=4$ 成立",
                "它并没有失效，"],
     }
-    want = {"en": ["in the mean, but not sample by sample",
-                   "RMS relation"],
+    # The English paragraph was rewritten on 2026-12-11: the collocated rerun
+    # moved both forms to within 0.4% of the measured error, so "bounded in the
+    # mean" became "an RMS identity, violated pointwise on 53% of media".  The
+    # qualification is the same one, worded to match the measurement; the
+    # Chinese companion keeps its own wording, which is still true of the data.
+    want = {"en": ["RMS identity", "pointwise it fails"],
             "cn": ["并非逐样本成立", "RMS 关系"]}
     for lang in ("en", "cn"):
         p = os.path.join(root, "paper_%s" % lang, "main.tex")

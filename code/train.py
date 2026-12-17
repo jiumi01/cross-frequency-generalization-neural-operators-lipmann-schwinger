@@ -30,7 +30,8 @@ def load_cache(folder, device):
     return dict(v=v, psi=psi, k=k, th=th, f=f, max_res=ds.max_res())
 
 
-def make_inputs(d, idx, emb="none", anchor="none", order=2, channels=None):
+def make_inputs(d, idx, emb="none", anchor="none", order=2, channels=None,
+                no_f=False):
     """One training cell.
 
     HEAD SEMANTICS: `channels` truncates the Born terms handed to the network
@@ -44,10 +45,11 @@ def make_inputs(d, idx, emb="none", anchor="none", order=2, channels=None):
                                     v.device).to(torch.complex64)
     f = d["f"][idx].float()
     if anchor == "none":
-        return D.build_inputs(v, psi_inc, f, emb=emb), psi_inc, d["psi"][idx]
+        return (D.build_inputs(v, psi_inc, f, emb=emb, no_f=no_f),
+                psi_inc, d["psi"][idx])
     born = D.born_series(v, d["k"][idx], d["th"][idx], order=order)
     x = D.build_inputs(v, psi_inc, f, emb=emb, anchor=anchor,
-                       born=born[:channels])
+                       born=born[:channels], no_f=no_f)
     return x, psi_inc, d["psi"][idx], born
 
 
@@ -71,6 +73,9 @@ def main():
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--proj", type=int, default=128)
     ap.add_argument("--norm", default="none")
+    ap.add_argument("--no-f-channel", action="store_true",
+                    help="drop the scalar f/F_MAX input plane, so frequency "
+                         "enters only through psi_inc (reviewer 3, Q1)")
     ap.add_argument("--f-emb", default="none", choices=["none", "ff"],
                     help="frequency input encoding: scalar channel (none) or "
                          "scalar + Fourier features (ff, C2 ablation)")
@@ -128,6 +133,8 @@ def main():
                          "convergent side of the Born series)");
     ap.add_argument("--p", type=int, default=128)
     ap.add_argument("--base", type=int, default=24)
+    ap.add_argument("--n-subnets", type=int, default=8,
+                    help="MscaleFNO only: number of parallel FNO branches")
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--n-train", type=int, default=None,
                     help="use a deterministic prefix of this many samples "
@@ -164,7 +171,7 @@ def main():
         % (n, tr_idx.numel(), val_idx.numel(), d["max_res"]))
 
     kw = dict(in_ch=D.in_channels(a.f_emb, a.anchor, a.anchor_order,
-                                  a.anchor_channels), out_ch=2)
+                                  a.anchor_channels, a.no_f_channel), out_ch=2)
     if a.model == "fno":
         kw.update(width=a.width, modes=a.modes, n_layers=a.layers, proj=a.proj, norm=a.norm)
     elif a.model == "fno-film":
@@ -173,6 +180,9 @@ def main():
         kw.update(width=a.width, p=a.p, n_grid=C.N)
     elif a.model == "unet":
         kw.update(base=a.base, depth=3)
+    elif a.model == "mscale":
+        kw.update(width=a.width, modes=a.modes, n_layers=a.layers, proj=a.proj,
+                  norm=a.norm, n_subnets=a.n_subnets)
     model = M.build_model(a.model, **kw).to(dev)
     if a.init:
         ck0 = torch.load(a.init, map_location=dev, weights_only=False)
@@ -231,6 +241,7 @@ def main():
 
     cfg = dict(**vars(a))
     cfg.update(model=a.model, params=int(nparam))
+    cfg["no_f"] = bool(a.no_f_channel)
     cfg["n_train"] = int(tr_idx.numel())
     cfg["n_val"] = int(n_val)
     cfg["cache_max_res"] = d["max_res"]
@@ -259,7 +270,8 @@ def main():
             sel = tr_idx[gp[s:s + a.batch]]
             born = None
             if a.anchor == "none":
-                x, psi_inc, psi_t = make_inputs(d, sel, emb=a.f_emb)
+                x, psi_inc, psi_t = make_inputs(d, sel, emb=a.f_emb,
+                                                no_f=a.no_f_channel)
             else:
                 x, psi_inc, psi_t, born = make_inputs(d, sel, emb=a.f_emb,
                                                       anchor=a.anchor,
@@ -361,9 +373,11 @@ def main():
                 sel = val_idx[s:s + 64]
                 born = None
                 if a.anchor == "none":
-                    x, psi_inc, psi_t = make_inputs(d, sel, emb=a.f_emb)
+                    x, psi_inc, psi_t = make_inputs(d, sel, emb=a.f_emb,
+                                                no_f=a.no_f_channel)
                 else:
                     x, psi_inc, psi_t, born = make_inputs(d, sel, emb=a.f_emb,
+                                                          no_f=a.no_f_channel,
                                                           anchor=a.anchor,
                                                           order=a.anchor_order,
                                                       channels=a.anchor_channels)

@@ -1,0 +1,49 @@
+{
+ "task": "fixed_gammak_preconditioner_probe",
+ "n": 8,
+ "f": 12.0,
+ "vmax": 0.25,
+ "gamma": 0.004166666666666667,
+ "rows": [
+  {
+   "factor": "0.25",
+   "max_residual": 4.237300450353738e-06,
+   "median_residual": 2.3473808205886835e-10,
+   "preconditioned_residual": 2.7996040785676185e-05,
+   "finite": true,
+   "seconds": 2.3
+  },
+  {
+   "factor": "0.5",
+   "max_residual": 3.13590444483623e-10,
+   "median_residual": 1.0870273085866953e-10,
+   "preconditioned_residual": 9.7028437325097e-10,
+   "finite": true,
+   "seconds": 2.47
+  },
+  {
+   "factor": "1.0",
+   "max_residual": 0.00599595149399187,
+   "median_residual": 2.479573274927117e-07,
+   "preconditioned_residual": 0.016408275469162098,
+   "finite": true,
+   "seconds": 6.19
+  },
+  {
+   "factor": "-0.5",
+   "max_residual": 0.0627975730783259,
+   "median_residual": 0.0053901649654855026,
+   "preconditioned_residual": 0.12121544010186804,
+   "finite": true,
+   "seconds": 4.16
+  },
+  {
+   "factor": "1j",
+   "max_residual": 2.6251457072400575e-10,
+   "median_residual": 1.8032348398684385e-10,
+   "preconditioned_residual": 9.441388456581042e-10,
+   "finite": true,
+   "seconds": 3.41
+  }
+ ]
+}

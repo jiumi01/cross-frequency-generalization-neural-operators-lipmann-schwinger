@@ -1577,7 +1577,7 @@ def fig_crosscontrast(evals, out):
     # the ring) is the cue" without adding a legend row or widening the strip.
     h.append((Line2D([], [], color=ARMS5[0], lw=2.6, ls="-"),
               Line2D([], [], color=ARMS5[-1], lw=2.6, ls="-")))
-    l.append("thick: train-matched")
+    l.append("thick: own contrast")
     h.append((Line2D([], [], color="none", marker="o", ms=7.0, mfc="none",
                      mec=ARMS5[0], mew=1.3),
               Line2D([], [], color="none", marker="o", ms=7.0, mfc="none",
@@ -1888,12 +1888,18 @@ def fig_deep(out):
     for vk, col, mk, lab in (("0.25", VERMILION, "D", r"$v_{\max}=0.25$"),
                              ("1.00", INK, "^", r"$v_{\max}=1.00$")):
         ms, ps_ = [], []
+        # The per-order plateau is taken from the depth-selection record, the
+        # same file the depth table is built from, so the panel and the table
+        # cannot show different values for the same order.  The higher-order
+        # scan file is still read for panel (b), which needs its frequency
+        # sweep; this panel needs only the plateau per M.
+        plat = sel["arms"][vk]["plateau"]
         for M in range(1, 9):
-            o = ho["arms"][vk]["orders"].get(str(M), {})
-            if not o.get("fitted"):
+            v = plat.get(str(M))
+            if v is None:
                 continue
             ms.append(M)
-            ps_.append(o["plateau"])
+            ps_.append(float(v))
         if not ms:
             continue
         ax.plot(ms, ps_, color=col, marker=mk, ms=3.6, lw=1.3,
@@ -1912,9 +1918,11 @@ def fig_deep(out):
     ax.set_yscale("log")
     # Under two decades: round ticks, not the default mantissa ladder that
     # used to print "6 x 10^-1" style labels into each other.
-    ax.set_ylim(0.015, 1.0)
-    round_ticks(ax, "y", [0.02, 0.05, 0.1, 0.2, 0.5],
-                ["0.02", "0.05", "0.10", "0.20", "0.50"])
+    # The v_max = 1.00 arm runs up to 1.20 at M = 2, so the old ceiling of 1.0
+    # cut the curve; the range is set from the record, not from the plot.
+    ax.set_ylim(0.015, 1.35)
+    round_ticks(ax, "y", [0.02, 0.05, 0.1, 0.2, 0.5, 1.0],
+                ["0.02", "0.05", "0.10", "0.20", "0.50", "1.00"])
     ax.yaxis.set_minor_formatter(NullFormatter())
     ax.set_xlabel("Born corrections summed, $M$")
     ax.set_ylabel(r"plateau $\varepsilon_{\infty}$")

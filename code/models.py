@@ -70,6 +70,82 @@ class FNO2d(nn.Module):
         return self.fc2(x)
 
 
+class _MscaleBranch(nn.Module):
+    """One branch of MscaleFNO: lift, three spectral layers with sin
+    activation and a pointwise MLP, then a pointwise output map.  Mirrors the
+    branch of the official MultiScaleFNO2d (FNO2d class in
+    yyc-rgb/MscaleFNO, fourier_2d_earlystop_mscale_helm.py)."""
+
+    def __init__(self, in_ch, out_ch, width, modes, n_layers, proj, norm):
+        super().__init__()
+        self.fc0 = nn.Conv2d(in_ch, width, 1)
+        self.sp = nn.ModuleList([SpectralConv2d(width, width, modes, modes)
+                                 for _ in range(n_layers)])
+        self.wn = nn.ModuleList([nn.Conv2d(width, width, 1)
+                                 for _ in range(n_layers)])
+        self.mlp = nn.ModuleList([
+            nn.Sequential(nn.Conv2d(width, width, 1), nn.GELU(),
+                          nn.Conv2d(width, width, 1)) for _ in range(n_layers)])
+        self.norm = nn.GroupNorm(1, width) if norm == "layer" else None
+        self.fc1 = nn.Conv2d(width, proj, 1)
+        self.fc2 = nn.Conv2d(proj, out_ch, 1)
+
+    def forward(self, x):
+        x = self.fc0(x)
+        for s, w, m in zip(self.sp, self.wn, self.mlp):
+            y = torch.sin(m(s(x)) + w(x))
+            x = self.norm(y) if self.norm is not None else y
+        return self.fc2(F.gelu(self.fc1(x)))
+
+
+class MscaleFNO2d(nn.Module):
+    """MscaleFNO (You, Xu & Cai, JCP 2026) ported onto this benchmark.
+
+    Official MultiScaleFNO2d: ``num_subnets`` parallel FNO2d branches; branch i
+    sees the input function and the coordinate grid multiplied by a trainable
+    scale s_i (initialised [1, 40, 80, 100, 120, 140, 180, 200]); branch
+    outputs are combined with trainable weights (initialised to one).
+
+    Adaptation to this benchmark: the input function is the three field
+    channels [v, Re psi_inc, Im psi_inc] (the frequency scalar is passed
+    unscaled), the grid channels are appended after scaling as in the official
+    code, the output is the two-channel scattered field, and width / modes are
+    the free knobs matched to the FNO2d baseline parameter count.  Nothing in
+    the multi-scale mechanism itself is changed.
+    """
+
+    def __init__(self, in_ch=4, out_ch=2, width=16, modes=20, n_layers=3,
+                 proj=128, norm="none", n_subnets=8, scales=None, **kw):
+        super().__init__()
+        self.in_ch, self.out_ch = in_ch, out_ch
+        self.n_subnets = n_subnets
+        if scales is None:
+            base = [1.0, 40.0, 80.0, 100.0, 120.0, 140.0, 180.0, 200.0]
+            scales = (base[:n_subnets] if n_subnets <= len(base) else
+                      [1.0] + [40.0 * i for i in range(1, n_subnets)])
+        self.scales = nn.Parameter(torch.tensor(scales, dtype=torch.float32))
+        self.weights = nn.Parameter(torch.ones(n_subnets))
+        self.subnets = nn.ModuleList([
+            _MscaleBranch(in_ch + 2, out_ch, width, modes, n_layers, proj,
+                          norm) for _ in range(n_subnets)])
+
+    def forward(self, x):
+        B, C, H, W = x.shape
+        g = torch.linspace(0.0, 1.0, H, device=x.device, dtype=x.dtype)
+        gx, gy = torch.meshgrid(g, g, indexing="ij")
+        grid = torch.stack([gx, gy], dim=0)[None].expand(B, -1, -1, -1)
+        outs = []
+        for i, net in enumerate(self.subnets):
+            s = self.scales[i]
+            parts = [s * x[:, :3]]
+            if C > 3:
+                parts.append(x[:, 3:])
+            parts.append(s * grid)
+            outs.append(net(torch.cat(parts, dim=1)))
+        out = torch.stack(outs, dim=0)
+        return torch.einsum("i,i...->...", self.weights, out)
+
+
 # ----------------------------------------------------------------------------
 # DeepONet (branch = field encoder, trunk = coordinate MLP)
 # ----------------------------------------------------------------------------
@@ -209,4 +285,6 @@ def build_model(name, **kw):
         return DeepONet2d(**kw)
     if name in ("unet", "cnn"):
         return UNet2d(**kw)
+    if name == "mscale":
+        return MscaleFNO2d(**kw)
     raise ValueError(name)

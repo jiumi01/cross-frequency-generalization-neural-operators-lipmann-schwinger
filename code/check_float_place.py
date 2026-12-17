@@ -38,9 +38,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_GAP = {"single": 1, "dbl": 2}
 
 
-def pages(path):
-    raw = subprocess.run(["pdftotext", "-layout", path, "-"],
-                         capture_output=True)
+def pages(path, layout=True):
+    """Page texts of a PDF.
+
+    ``layout=True`` keeps the visual order of the two columns, which is what a
+    caption's page number means.  A *citation*, by contrast, has to be read in
+    reading order: in the layout-preserving extraction a column break can
+    detach "Supplementary" from its "Table 4" and leave "Table 4 lists the" on
+    the page where the other column happens to start, which reported a
+    five-page float gap that did not exist.  Callers that only need to know
+    whether a float is cited pass ``layout=False``.
+    """
+    args = ["pdftotext"] + (["-layout"] if layout else []) + [path, "-"]
+    raw = subprocess.run(args, capture_output=True)
     text = raw.stdout.decode("utf-8", "replace")
     out = []
     for page in text.split("\f"):
@@ -122,6 +132,14 @@ def captions_in(page, lang):
     would make the whole gate silent without anything failing.
     """
     if lang == "en":
+        # The two-column text layer breaks "Supplementary Table 18" across a
+        # line and may interleave a page number into the break
+        # ("Supplementary 632 Table 18"), so the lookbehind below otherwise sees
+        # "Table 18." with no prefix: the pointer is read as a caption of a
+        # main-text table that nothing cites.  Collapse the prefix, including
+        # an interleaved page number, before matching.
+        page = re.sub(r"Supplementary\s+(?:\d+\s+)?Table",
+                      "Supplementary Table", page)
         # A caption is "Table 3." / "Figure 4."; a *reference* to the
         # supplement is "Supplementary Table 16." and is not a float in this
         # document.  The caption pattern has to exclude the supplement prefix
@@ -139,13 +157,22 @@ def captions_in(page, lang):
         # nothing.  All three shapes are accepted so the gate keeps working in
         # either layout.
         out = []
-        for m in re.finditer(r"(?<!Supplementary )\b(Figure|Table)\s+(\d+)\.",
-                             page):
-            out.append((m.group(1), int(m.group(2))))
-        for m in re.finditer(r"\bFig\.\s*(\d+)\.(?=\s+[A-Z])", page):
-            out.append(("Figure", int(m.group(1))))
-        for m in re.finditer(r"\bTABLE\s+([IVX]+)\b", page):
-            out.append(("Table", roman_to_int(m.group(1))))
+        # IEEE Access floats: the caption begins "FIGURE 1" or "TABLE 3" (full
+        # capitals, Arabic numeral).  The page text is whitespace-collapsed
+        # before it reaches this function, so the caption sits after a space
+        # rather than at a line start; matching only ^ would see no float at
+        # all.  Only the capitalised form counts.  A lower-case "Table 18."
+        # in this layout is a citation, and in a two-column text layer the
+        # pointer to a supplement can lose its "Supplementary" prefix when the
+        # column interleaves ("Supplementary Section S14. Table 18."), so
+        # admitting the lower-case form manufactured a main-text Table 18 that
+        # nothing cites.  An earlier version also read any "Fig. N." followed
+        # by a capitalised word as a caption, which moved the printed page of
+        # Figure 1 three pages late.
+        for m in re.finditer(r"(?:^|\s)(FIGURE|TABLE)\s+([IVX]+|\d+)\b", page):
+            kind = "Figure" if m.group(1) == "FIGURE" else "Table"
+            num = int(m.group(2)) if m.group(2).isdigit() else roman_to_int(m.group(2))
+            out.append((kind, num))
         return out
     cap_re = re.compile(r"(?<!补充材料)(?<!材料)([图表])\s*(\d+)\.")
     out = []
@@ -172,26 +199,29 @@ def measure(path, lang):
     # lookbehind that separates a main-text table from a Supplementary one:/n    # with the newline intact, 'Supplementary\\nTable 2' slipped past the
     # lookbehind and was counted as a citation of main-text Table II, which
     # reported a three-page float gap that did not exist.
-    P = [re.sub(r"\\s+", " ", page) for page in pages(path)]
+    P = [re.sub(r"\s+", " ", page) for page in pages(path)]
+    # Citations are read in reading order, not in layout order; see pages().
+    R = [re.sub(r"\s+", " ", page) for page in pages(path, layout=False)]
     cap, ref = {}, {}
     if lang == "en":
         # A citation names the float in lower-case ("Fig. 1b", "Table III");
         # the caption is "TABLE III" / "Fig. 1." and is collected separately,
         # so the citation pattern here has to accept both numeral systems.
-        fig_re = re.compile(r"(?:Fig\.|Figure)\s*(\d+)(?!\d)")
-        # Main-text tables are numbered in Roman numerals and Supplementary
-        # ones in Arabic, so only a Roman citation can name a main-text
-        # float.  Accepting digits let "(Supplementary Table 2)", which the
-        # column interleaving of the text layer can detach from the word
-        # "Supplementary", count as a citation of main-text Table II.
-        tab_re = re.compile(r"Table\s+([IVX]+)(?![\dIVX])")
+        fig_re = re.compile(r"(?<!Supplementary )(?:Fig\.|Figure)\s*(\d+)(?!\d)")
+        # The IEEE Access build numbers main-text tables in Arabic; the earlier
+        # pattern accepted Roman only and therefore saw no citation for any
+        # table, which is a pass bought by seeing nothing.  Both numeral
+        # systems are accepted, and the supplement prefix is excluded so that a
+        # pointer to "Supplementary Table 18" is not read as a citation of
+        # main-text Table 18.
+        tab_re = re.compile(r"(?<!Supplementary )\bTable\s+([IVX]+|\d+)(?![\dIVX])")
     else:
         fig_re = re.compile(r"图\s*(\d+)(?!\d)(?!\.)")
         tab_re = re.compile(r"(?<!补充材料)(?<!材料)表\s*(\d+)(?!\d)(?!\.)")
     for i, pg in enumerate(P, 1):
         for k in captions_in(pg, lang):
             cap.setdefault(k, i)
-    for i, pg in enumerate(P, 1):
+    for i, pg in enumerate(R, 1):
         for m in fig_re.finditer(pg):
             ref.setdefault(("Figure", int(m.group(1))), i)
         for m in tab_re.finditer(pg):

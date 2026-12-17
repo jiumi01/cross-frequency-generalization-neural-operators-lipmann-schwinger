@@ -118,6 +118,11 @@ def main():
     i425 = int(np.where(np.isclose(f, 4.25))[0][0])
     i400 = int(np.where(np.isclose(f, 4.0))[0][0])
     i500 = int(np.where(np.isclose(f, 5.0))[0][0])
+    # The in-band set includes the edge node itself, as inband() in
+    # make_results_tex.py does, so that the cross table, the summary table and
+    # the anchor table all print the same eps_in for the same protocol.  A
+    # strict `f < EDGE` here would put 0.055 in the cross table against 0.092
+    # in the summary for arms that differ only in training budget.
 
     def ratios(y):
         return (float(y[i425] / y[i400]), float(y[i500] / y[i400]))
@@ -130,7 +135,7 @@ def main():
         loc[int(n)] = dict(fstar=loc_fstar(f, e[i], EDGE),
                            onset=loc_onset(f, e[i], EDGE),
                            step=st,
-                           inband=float(e[i][f < EDGE].mean()),
+                           inband=float(e[i][f <= EDGE].mean()),
                            plateau=float(e[i][f > EDGE + 1].mean()),
                            jump=re, r1hz=r1)
         L = loc[int(n)]
@@ -157,7 +162,7 @@ def main():
             per_seed[s][int(n)] = dict(fstar=loc_fstar(f, es[i], EDGE),
                                        onset=loc_onset(f, es[i], EDGE),
                                        step=st, jump=re, r1hz=r1,
-                                       inband=float(es[i][f < EDGE].mean()),
+                                       inband=float(es[i][f <= EDGE].mean()),
                                        plateau=float(es[i][f > EDGE + 1].mean()))
     for i, n in enumerate(N):
         for k in ("jump", "r1hz", "inband", "plateau"):

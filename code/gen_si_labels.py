@@ -123,17 +123,27 @@ def enumerate_floats(src):
 
 
 def enumerate_sections(src):
-    """Ordered list of (number, label) for \\sisection{title}{label}.
+    """Ordered list of (number-string, label) for both heading levels.
 
-    The number is the section's position in the supplement as it now stands.
-    The supplement itself prints the same number from a counter, so the two
-    are computed independently and `check_si_refs.py` compares them against
-    what LaTeX wrote into the .aux.
+    The supplement is grouped: \\sisection opens a group and \\sisubsection
+    opens one record inside it, printed S<g>.<r>.  The number is computed here
+    from source order, independently of the LaTeX counters, and
+    `check_si_refs.py` compares the two against what LaTeX wrote into the
+    .aux -- so a parser that miscounts cannot pass unnoticed.
     """
     out = []
-    for k, m in enumerate(re.finditer(r"\\sisection\{(?:[^{}]|\{[^{}]*\})*\}"
-                                      r"\s*\{([^}]+)\}", src), 1):
-        out.append((k, m.group(1)))
+    sec = 0
+    sub = 0
+    pat = re.compile(r"\\(si)(section|subsection)\{(?:[^{}]|\{[^{}]*\})*\}"
+                     r"\s*\{([^}]+)\}")
+    for m in pat.finditer(src):
+        if m.group(2) == "section":
+            sec += 1
+            sub = 0
+            out.append((str(sec), m.group(3)))
+        elif sec:
+            sub += 1
+            out.append(("%d.%d" % (sec, sub), m.group(3)))
     return out
 
 
@@ -150,7 +160,7 @@ def build(root, lang="en"):
             if not lab:
                 continue
             # \siSec renders the S prefix itself, so the stored value is bare.
-            lines.append("\\expandafter\\def\\csname %s@%s\\endcsname{%d}\n"
+            lines.append("\\expandafter\\def\\csname %s@%s\\endcsname{%s}\n"
                          % (kind, lab, num))
     return "".join(lines), tables, figures, sections
 

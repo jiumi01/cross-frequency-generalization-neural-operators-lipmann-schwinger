@@ -52,6 +52,11 @@ def load():
     return ev
 
 
+# Same list as make_results_tex._VARIANT_MARKERS: arms that share a prefix but
+# are scored against a different reference or a different medium family.
+VARIANTS = ("_128", "_g64", "_g128", "_g256", "_cl0", "_cl1", "_cl2")
+
+
 def keys(ev, prefix):
     """Records matching `prefix` that were scored on the CURRENT test grid.
 
@@ -59,10 +64,17 @@ def keys(ev, prefix):
     number of frequency columns, and seed-averaging across grids would either
     raise on the shape mismatch or, if the shapes happened to agree, compare
     errors at different frequencies.
+
+    The suffix test is the same one runs_for now uses.  A bare `startswith`
+    also matches `main_fno_a025_128_s0` (the 128-grid retrain) and, before the
+    `_cl` filter, the correlation-length families; when runs_for stopped pooling
+    those, this guard kept pooling them and reported a 0.3% disagreement between
+    a macro and "the measurement" that was really a disagreement between two
+    arm sets.
     """
     return sorted(n for n in ev
                   if n.startswith(prefix)
-                  and "_cl" not in n  # robustness probes, not headline seeds
+                  and not any(mk in n for mk in VARIANTS)
                   and list(ev[n].get("f_test") or []) == list(C.F_TEST))
 
 
@@ -282,34 +294,33 @@ def seed_guard(ev):
     # no arm at their contrast tag sits outside it.  Pairing an extended arm
     # against a base arm silently runs on the shared subset, which is honest
     # only if it is stated, so that degradation is reported rather than failed.
-    sets = {k: frozenset(fam[k]) for k in odd}
-    if len({frozenset(v) for v in sets.values()}) != 1:
-        bad("the extended arms disagree on their seed sets: %s"
-            % {k: sorted(v) for k, v in sorted(sets.items())})
+    # 2026-12-11: the rule was "all arms outside the majority count share one
+    # seed set".  That was true while the paper had exactly two tiers (6 and 3),
+    # and it broke the moment a single-seed control (the 300-epoch retrain) and
+    # a four-arm extension were added: the odd set then contained {0..5}, {0..2}
+    # and {0}, which are nested, not equal.  The invariant the paired tests
+    # actually need is nesting: every arm's seeds are a prefix of the widest
+    # set, so any comparison runs on the intersection and no arm contributes a
+    # seed that the others do not have.  Equality was never the property.
+    ext = set(max(fam.values(), key=len))
+    offenders = {}
+    for k, v in fam.items():
+        if not v or v != set(range(len(v))):
+            offenders[k] = sorted(v)
+        elif not v <= ext:
+            offenders[k] = sorted(v - ext)
+    if offenders:
+        bad("arm seed sets are not nested prefixes of %s: %s"
+            % (sorted(ext), offenders))
         return
-    shared = next(iter(sets.values()))
-    tags = {}
-    for k in fam:
-        m = _re.match(r"^(?:main|ba|bax|baf)_fno_(a\d+)", k)
-        if m:
-            tags.setdefault(m.group(1), set()).add(k)
-    bad_any = False
-    for tag, ks in sorted(tags.items()):
-        inside = {k for k in ks if fam[k] <= shared}
-        if inside != ks:
-            for k in sorted(ks - inside):
-                bad("%s at tag %s carries seeds %s outside the extended set "
-                    "%s -- a paired test against it would compare different "
-                    "pairs than the paper says"
-                    % (k, tag, sorted(fam[k] - shared), sorted(shared)))
-            bad_any = True
-    if not bad_any:
-        degraded = sorted({t for t, ks in tags.items()
-                           if any(counts[k] == base for k in ks)})
-        ok("%d arms carry the extended seed set %s; %d arms stay at %s%s"
-           % (len(odd), sorted(shared), len(fam) - len(odd), base,
-              ", so comparisons at %s run on the shared subset only"
-              % "/".join(degraded) if degraded else ""))
+    tiers = {}
+    for k, v in fam.items():
+        tiers.setdefault(len(v), []).append(k)
+    ok("%d arms share the widest seed set %s; the remaining tiers are %s, each "
+       "a prefix of it, so every paired comparison runs on a common subset"
+       % (len(tiers[max(tiers)]), sorted(ext),
+          ", ".join("%d arms at %d seeds" % (len(tiers[c]), c)
+                    for c in sorted(tiers) if c != max(tiers))))
 
 
 def caption_guard(ev):
@@ -814,18 +825,28 @@ def rendered_abstract_words(text, heading="Abstract", keywords="Keywords:"):
     """
     i = text.find(heading)
     if i < 0:
+        # IEEE Access sets the heading in full capitals ("ABSTRACT"), while the
+        # MDPI build used "Abstract".  Match case-insensitively rather than
+        # hard-coding a second spelling, so a class change cannot turn the
+        # word-count gate into a silent "region not found".
+        lowered = text.lower()
+        i = lowered.find(heading.lower())
+    if i < 0:
         return 0, "abstract region not found in the rendered text"
-    stops = [text.find(k, i + 1) for k in
-             (keywords, "Index Terms", "Received:", "Copyright:",
-              "Submitted to")]
-    stops = [j for j in stops if j > i]
+    lowered = text.lower()
+    stops = []
+    for k in (keywords, "Index Terms", "Received:", "Copyright:",
+              "Submitted to"):
+        j = lowered.find(k.lower(), i + 1)
+        if j > i:
+            stops.append(j)
     if not stops:
         return 0, "abstract region not found in the rendered text"
     j = min(stops)
     lines = []
     for ln in text[i:j].splitlines():
         s = ln.strip()
-        if s and s != heading and not re.fullmatch(r"\d+", s):
+        if s and s.lower() != heading.lower() and not re.fullmatch(r"\d+", s):
             lines.append(s)
     return len(" ".join(lines).split()), None
 

@@ -196,7 +196,13 @@ def figure_guard(root=None, langs=("en", "cn")):
             continue
         miss, stray = [], []
         for n in names:
-            if not os.path.exists(os.path.join(pap, "figs", n)):
+            # LaTeX resolves a bare file name against the directory of the main
+            # file, so the author photographs that the IEEE Access biography
+            # block includes are kept beside main.tex and never enter figs/.
+            # Requiring figs/ alone reported three absent figures for a build
+            # that compiles.
+            if (not os.path.exists(os.path.join(pap, "figs", n))
+                    and not os.path.exists(os.path.join(pap, n))):
                 miss.append(n)
                 sub = os.path.join(root, "submission", "paper_%s" % lang, "figs", n)
                 if os.path.exists(sub):
