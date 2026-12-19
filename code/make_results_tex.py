@@ -6009,15 +6009,16 @@ def evidence_block(lang):
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
          + "}\n\\label{tab:modalweight}\n\\small\n"
            "\\setlength{\\tabcolsep}{4pt}\n"
-           "\\begin{tabular}{lcccccc}\n\\toprule\n"
+           "\\begin{tabular}{lccccccc}\n\\toprule\n"
            "train band & $n$ & $r<2$ & $2\\!\\!-\\!\\!4$ & $4\\!\\!-\\!\\!6$ "
-           "& $6\\!\\!-\\!\\!8$ & $8\\!\\!-\\!\\!12$ \\\\\n\\midrule\n")
+           "& $6\\!\\!-\\!\\!8$ & $8\\!\\!-\\!\\!12$ & $12\\!\\!-\\!\\!20$ "
+           "\\\\\n\\midrule\n")
     bands = mg["bands"]
     for tag, d in mg["arms"].items():
         a = d["aggregate"]
         n = a[bands[0]]["n_seed"]
         cells = " & ".join("$%.0f$" % a[b]["ratio_mean"] if b in a else "--"
-                          for b in bands[:5])
+                          for b in bands[:6])
         t += "$[%s]$ & %d & %s \\\\\n" % (
             ",".join("%g" % x for x in d["train_band"]), n, cells)
     t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"

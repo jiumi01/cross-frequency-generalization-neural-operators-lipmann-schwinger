@@ -182,6 +182,7 @@ UK_US = [
     (r"\binitialis\w*\b", "initializ-"),
     (r"\banalys(e|ed|es|ing)\b", "analyz-"),
     (r"\bregularis\w*\b", "regulariz-"),
+    (r"\blocalis\w*\b", "localiz-"),
     (r"\b(modelling|modelled)\b", "modeling / modeled"),
     (r"\b(labelled|labelling)\b", "labeled / labeling"),
     (r"\bcentre(s|d)?\b", "center"),
