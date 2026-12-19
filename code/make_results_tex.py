@@ -133,10 +133,11 @@ CAP = { "en": dict(
       "replicates resampling media, one index shared by numerator and "
       "denominator. Six seeds for the contrast and residual arms, three for "
       "the U-Net arms; onset: first node reaching half the plateau."),
-  locators=("All three boundary locators, recomputed on every rung of the four "
-            "control ladders. \\emph{n/a}: the locator declines to answer where "
-            "every test node lies inside the trained band; recomputed from the "
-            "seed-mean curves of the modal-budget table."),
+  locators=("Three locators on every rung of four control ladders, recomputed "
+            "from seed-mean curves. \\emph{n/a}: the threshold is not crossed at "
+            "any evaluated node---the in-band floor is too high (low-budget "
+            "rungs) or all nodes lie inside the training band ($[1,12]$). "
+            "Undefined, not unchanged."),
   res=("Resolution check: three locators and two scalars at $64^{2}$ and "
        "$128^{2}$. (a) native protocol; (b) one media draw discretised on both "
        "grids; (c) Marmousi windows; (d) their control. Rows of (c), (d) give "
@@ -185,9 +186,9 @@ CAP = { "en": dict(
     don="$\\mathrm{DeepONet}$ ($w=32$)",
     h=("model", "params (M)", "train (s/ep.)", "infer. (ms)")),
   fftcost=("Error at equal budget, 200 media, one reference solution. Columns "
-           "count FFT pairs: Born order 8, Krylov at 16/32/64 pairs (8/16/32 "
-           "iterations, two pairs each), and the four-pair operator. Born "
-           "diverges above $v_{\\max}=0.25$; the solver wins at equal pairs."),
+           "count FFT pairs: Born order 8, unpreconditioned Bi-CGSTAB at "
+           "4/16/32/64 pairs, and the four-pair operator. Born diverges above "
+           "$v_{\\max}=0.25$; the solver wins at equal pairs."),
  ),
  "cn": dict(
   main=("FNO 的跨频率泛化：\\NumSeedsMain\\ 个种子、每个频率 200 个配对介质的"
@@ -249,9 +250,9 @@ CAP = { "en": dict(
              "(a) 只用单个介质。"),
   ci=("主标量及其 $95\\%$ 区间（\\CIBoot\\ 次按介质重采样）；"
       "onset 为曲线首次达到平台一半的频点。"),
-  locators=("三个边界定位器在四条控制梯子各级的取值。"
-            "\\emph{n/a} 表示该定位器拒绝作答；最宽频带上它无定义，"
-            "因全部测试节点都在训练频带内。由同一批种子均值曲线重算。"),
+  locators=("四条控制梯子各级的三个定位器，由种子均值曲线重算。"
+            "\\emph{n/a}：已评估节点内阈值从未越过——带内下限过高（低预算档）"
+            "或节点全在训练频带内（$[1,12]$）。无定义，非未移动。"),
   res=("分辨率检查：三个定位器与两个标量在 $64^{2}$/$128^{2}$ 上重算。"
        "(a) 原生协议；(b) 同一批介质离散于两种网格；(c) Marmousi 窗口；"
        "(d) 合成对照。(c)(d) 行只给 $f^{\\star}$、跃变与误差。"),
@@ -296,9 +297,9 @@ CAP = { "en": dict(
     unet_match="U-Net（匹配 FNO）",
     don="$\\mathrm{DeepONet}$（$w=32$）",
     h=("模型", "参数量 (M)", "训练 (s/epoch)", "推理 (ms)")),
-  fftcost=("等代价：同一批 200 介质、一个参考解。Born 八阶（八对 FFT、无需解，"
-           "$v_{\\max}>0.25$ 时发散）；Krylov 取 8/16/32 次迭代（各两对）；"
-           "末列为训练算子，代价与频率无关。相同对数下求解器更准。"),
+  fftcost=("等代价：同一批 200 介质、一个参考解。Born 八阶（八对 FFT，"
+           "$v_{\\max}>0.25$ 时发散）；无预条件 Bi-CGSTAB 取 4/16/32/64 对；"
+           "末列为四对训练算子。相同对数下求解器更准。"),
  ),
 }
 
@@ -956,9 +957,11 @@ def table_fftcost(ev, cap):
 
     Three families are scored on the same 200 media and the same reference
     solution: the truncated Born series at order eight (eight pairs), an
-    unpreconditioned Bi-CGSTAB stopped at three budgets (16, 32 and 64 pairs,
-    two pairs per iteration), and the trained operator, whose per-evaluation cost
-    does not depend on the target frequency.
+    unpreconditioned Bi-CGSTAB stopped at four budgets (4, 16, 32 and 64 pairs,
+    counted by FFT pairs rather than by iterations), and the trained operator,
+    whose per-evaluation cost does not depend on the target frequency. The
+    four-pair column is the one that supports the prose comparison at the
+    operator's own cost.
 
     The table is built even though it does not favour the paper's model.  At
     equal pair count the Krylov solver is uniformly more accurate here, and the
@@ -974,11 +977,11 @@ def table_fftcost(ev, cap):
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n"
          "\\caption{%s}\n\\label{tab:fftcost}\n\\small\n"
          "\\setlength{\\tabcolsep}{4pt}\n"
-         "\\begin{tabular}{lccccc}\n\\toprule\n"
-         "& \\multicolumn{4}{c}{classical, budget in FFT pairs}"
+         "\\begin{tabular}{lcccccc}\n\\toprule\n"
+         "& \\multicolumn{5}{c}{unpreconditioned Bi-CGSTAB, FFT pairs}"
          " & learned \\\\\n"
-         "\\cmidrule(lr){2-5}\n"
-         "$f$ & Born, 8 & 16 & 32 & 64 & $\\varepsilon$ \\\\\n"
+         "\\cmidrule(lr){2-6}\n"
+         "$f$ & Born, 8 & 4 & 16 & 32 & 64 & $\\varepsilon$ \\\\\n"
          "\\midrule\n" % cap["fftcost"])
 
     def big(x):
@@ -997,19 +1000,17 @@ def table_fftcost(ev, cap):
         names = runs_for(ev, "main_fno_%s_" % arm)
         Fm, Em = (mean_over_seeds(ev, names, float(vkey))[:2] if names
                   else (np.array([]), np.array([])))
-        t += ("\\multicolumn{6}{l}{$v_{\\max}=%s$} \\\\\n" % vkey)
+        t += ("\\multicolumn{7}{l}{$v_{\\max}=%s$} \\\\\n" % vkey)
         for f in sorted(blk["rows"], key=float):
             r = blk["rows"][f]
             born = [x["err"] for x in r["born"] if x["order"] == 8]
-            kry = []
-            for it in (8, 16, 32):
-                kry.append(next((x["err"] for x in r["bicg"] if x["iters"] == it),
-                                float("nan")))
+            kry = [next((x["err"] for x in r["bicg"] if x["fft"] == pair),
+                        float("nan")) for pair in (4, 16, 32, 64)]
             mod = (Em[int(np.argmin(np.abs(Fm - float(f))))]
                    if Fm.size else float("nan"))
-            t += ("%s & %s & %s & %s & %s & %s \\\\\n"
+            t += ("%s & %s & %s & %s & %s & %s & %s \\\\\n"
                   % (fmt(float(f), 1), big(born[0]) if born else "--",
-                     big(kry[0]), big(kry[1]), big(kry[2]), fmt(mod)))
+                     big(kry[0]), big(kry[1]), big(kry[2]), big(kry[3]), fmt(mod)))
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
 
 
@@ -5826,7 +5827,12 @@ def review_block(lang):
         gain = 100.0*(1.0-arms["Tune300"]["ib"]/arms["Ref"]["ib"])
         mac.append("\\newcommand{\\ProbeTuneGain}{%s}" % fmt(gain, 1))
 
-    cap = ("Mechanism arms at $v_{\\max}=0.25$; locators follow Section VI; "
+    # The locators are defined in the main text's error-metrics subsection
+    # (III-D); the caption used to name the old "Section VI", which after the
+    # reorganisation points at the Born-basis section instead.  Written as a
+    # \ref so a later move cannot leave a wrong number behind.
+    cap = ("Mechanism arms at $v_{\\max}=0.25$; locators follow "
+           "Section~\\ref{sec:stats}; "
            "the edge ratio is $\\varepsilon(4.25)/\\varepsilon(4)$. Seeds: six "
            "for the reference and three for every probe, including 300 epochs; "
            "FiLM conditions the FNO trunk.")
