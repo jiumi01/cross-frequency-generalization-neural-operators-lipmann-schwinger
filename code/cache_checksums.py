@@ -1,9 +1,11 @@
 """Catalogue the training/evaluation caches by checksum.
 
 The caches under ``data/`` are not archived.  All 22 cache directories occupy
-about 35 GB in uncompressed form (of which the training corpora are about
-15.6 GB); the ``.npz`` chunk files catalogued here total about 26.5 GB.  They
-are produced by a seeded generator, so a third party can rebuild them -- but
+37.3 GB in uncompressed form (34.7 GiB): the 17 training corpora account for
+15.6 GB and the five evaluation caches for 21.7 GB.  The 660 ``.npz`` chunk
+files catalogued here total 26.5 GB; the remaining 10.8 GB are uncompressed
+``.npy`` arrays in the four cross-grid caches.  The caches are
+produced by a seeded generator, so a third party can rebuild them -- but
 only if they can tell whether their rebuild is bit-identical to ours.  This
 script writes the missing evidence: for every cache directory, the md5 of each
 chunk file, the file count, the byte count and one digest over the sorted
