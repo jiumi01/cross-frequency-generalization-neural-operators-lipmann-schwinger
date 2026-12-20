@@ -1,10 +1,13 @@
 """Catalogue the training/evaluation caches by checksum.
 
-The caches under ``data/`` are 35 GB and are not archived.  They are produced
-by a seeded generator, so a third party can rebuild them -- but only if they can
-tell whether their rebuild is bit-identical to ours.  This script writes the
-missing evidence: for every cache directory, the md5 of each chunk file, the
-file count, the byte count and one digest over the sorted (name, md5) list.
+The caches under ``data/`` are not archived.  All 22 cache directories occupy
+about 35 GB in uncompressed form (of which the training corpora are about
+15.6 GB); the ``.npz`` chunk files catalogued here total about 26.5 GB.  They
+are produced by a seeded generator, so a third party can rebuild them -- but
+only if they can tell whether their rebuild is bit-identical to ours.  This
+script writes the missing evidence: for every cache directory, the md5 of each
+chunk file, the file count, the byte count and one digest over the sorted
+(name, size, md5) list.
 
 The output is small enough to archive, and ``results/cache_checksums.json`` is
 cited by the Data Availability statement.

@@ -5256,6 +5256,9 @@ def res_macros():
         no = s.get("jump_nonoverlap")
         if no:
             m["GeoSurJumpNonOverP%s" % tag] = fmt_p(no["p"])
+        pno = s.get("plateau5_nonoverlap")
+        if pno:
+            m["GeoSurPlatPNoOver%s" % tag] = fmt_p(pno["p"])
 
     # Prefer the collocated recomputation; bound_cross.json restricted the
     # 256^2 target by a block mean and so carried a half-cell translation in
