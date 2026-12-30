@@ -2912,9 +2912,9 @@ def probe_si_gridconv():
                         "0.05 & 0.092 & 0.184 & 0.283"),
             "panel_256": ("4.25 (band edge) & 0.114 & 0.056",
                           "4.25 (band edge) & 0.114 & 0.057"),
-            "panel_b": ("$\\varepsilon^{128}$ \\ ($64^2$ train, $128^2$ label) "
+            "panel_b": ("$\\varepsilon^{128}$ \\ ($64^{2}$ train, $128^{2}$ label) "
                         "& 0.143 & 0.813 & 0.920",
-                        "$\\varepsilon^{128}$ \\ ($64^2$ train, $128^2$ label) "
+                        "$\\varepsilon^{128}$ \\ ($64^{2}$ train, $128^{2}$ label) "
                         "& 0.143 & 0.813 & 0.921"),
         }
         for key, (old, new) in edits.items():

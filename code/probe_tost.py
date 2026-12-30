@@ -6,9 +6,9 @@ Why this object
 The manuscript states that "2.6x more parameters leave the floor within
 CapInBandDelta% of the reference ... the difference remains unresolved against
 the seed spread and is read as no demonstrated gain, not as equality."  That
-sentence belongs to the capacity arm (cap_w64_a025, 6 seeds) measured against
-the reference (main_fno_a025, 6 seeds), so that is the pair the equivalence
-test must use: a no-effect claim, with n=6 and a per-seed spread.  Running
+sentence belongs to the capacity arm (cap_w64_a025, 8 seeds) measured against
+the reference (main_fno_a025, 8 seeds), so that is the pair the equivalence
+test must use: a no-effect claim, with n=8 and a per-seed spread.  Running
 TOST on arms that already carry a strong effect would be the wrong object and
 would invite the reviewer to say so.
 
@@ -19,8 +19,10 @@ Two margins are computed
    derived from the observed difference and is therefore circular if used as
    the equivalence width.
 2. practical_margin -- an absolute 0.01 in relative L2, about 11% of the
-   0.092 reference floor.  This is the margin fixed *before* looking at the
-   capacity arm, and it is the one the manuscript reports (Table 7).
+   0.092 reference floor.  This is the analysis margin reported in the
+   manuscript (Table 5).  It was specified in the analysis script after the
+   capacity arm had been evaluated, so it is an analysis choice, not a
+   dated pre-registration.
 
 Decision rule
 -------------
@@ -47,7 +49,7 @@ SRC = os.path.join(ROOT, "paper", "en")
 
 V_KEY = "0.25"     # contrast key, same as make_results_tex.inband()
 F_MAX = 4.0       # in-band edge, same as common.F_TRAIN
-PRACTICAL_DELTA = 0.01   # pre-registered absolute margin in relative L2
+PRACTICAL_DELTA = 0.01   # analysis margin in relative L2 (no dated pre-registration)
 
 
 def inband(path, v=V_KEY, fmax=F_MAX):
@@ -115,8 +117,8 @@ paper["delta_basis"] = "paper-stated tolerance = CapInBandDelta percent of the r
 practical = tost(ref, cap, PRACTICAL_DELTA)
 practical["arm_no_effect"] = "capacity width-64 vs reference"
 practical["delta_rel_pct"] = delta_rel
-practical["delta_basis"] = ("pre-registered practical margin = 0.01 absolute relative L2 "
-                            "(about 11% of the reference floor)")
+practical["delta_basis"] = ("analysis margin = 0.01 absolute relative L2 "
+                            "(about 11% of the reference floor); no dated pre-registration")
 
 out = os.path.join(RES, "tost_capacity.json")
 json.dump(dict(paper_margin=paper, practical_margin=practical),

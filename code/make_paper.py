@@ -155,6 +155,11 @@ def stage_figs():
         out = os.path.join(C.ROOT, "paper", lang, "figs")
         os.makedirs(out, exist_ok=True)
         run([PY, os.path.join(HERE, "figures.py"), "--out", out])
+        # The accuracy-versus-cost figure lives in its own script because it
+        # reads the cost tables rather than the evaluation records.  It is
+        # regenerated here rather than by hand: a hand-made figure drifts
+        # from the tables it plots, and nothing else would notice.
+        run([PY, os.path.join(HERE, "make_cost_figure.py")])
     # the two manuscript folders share identical figure files
     src = os.path.join(C.ROOT, "paper", "en", "figs")
     dst = os.path.join(C.ROOT, "paper", "cn", "figs")

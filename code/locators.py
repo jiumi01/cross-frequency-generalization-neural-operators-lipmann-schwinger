@@ -64,15 +64,19 @@ def load_curve(prefix, seeds=None, res=RES):
     Returns (f, e, meta) or None.  `e` is the mean over seeds of the per-media
     mean error, i.e. the same aggregation the tables use.
 
-    The seed set used to be pinned at (0, 1, 2).  The arms the headline claims
-    rest on carry six, so the reference rung of every ladder came out at 0.9631
-    and 0.0910 here while the table built from the same records printed 0.9656
-    and 0.0918 -- a one-percent gap that reads as a stale number rather than as
-    a different seed set.  An arm now uses whatever per-seed files exist, and the
-    reference rung therefore matches the tables it is compared with.
+    The seed set used to be pinned at (0, 1, 2), then at six; the arms the
+    headline claims rest on carry eight, so the reference rung of every ladder
+    came out at 0.9631 and 0.0910 here while the table built from the same
+    records printed 0.9656 and 0.0918 -- a one-percent gap that reads as a
+    stale number rather than as a different seed set.  An arm now uses every
+    per-seed file that exists (0--7), matching the eight-seed ``runs_for``
+    protocol behind the training-set-size table and the figure gate.  With six
+    seeds the ladder's in-band floors differed from that table in the third
+    decimal (0.092--0.276 against 0.091--0.275); the discrete locators are
+    unchanged, but the two in-band ranges now come from one aggregation.
     """
     if seeds is None:
-        seeds = [s for s in range(6)
+        seeds = [s for s in range(8)
                  if os.path.exists(os.path.join(
                      res, "eval_%s_s%d.json" % (prefix, s)))]
         if not seeds:

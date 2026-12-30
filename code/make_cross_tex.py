@@ -216,10 +216,9 @@ def main():
     def pmv3(m, s):
         return "$%s\\pm%s$" % (fmt(m, 3), fmt(s, 3))
 
-    rows = "\n".join("%d & %s & %s & %s & %s & %s & %s \\\\"
-                     % (n,
-                        "%.2f/%.2f" % (loc[n]["fstar"], loc[n]["onset"]),
-                        "%.2f--%.2f" % tuple(loc[n]["step"]),
+    rows = "\n".join("%d & %.2f & %.2f & %.2f--%.2f & %s & %s & %s & %s \\\\"
+                     % (n, loc[n]["fstar"], loc[n]["onset"],
+                        loc[n]["step"][0], loc[n]["step"][1],
                         pmv(loc[n]["jump"], loc[n].get("sd_jump", 0.0)),
                         pmv(loc[n]["r1hz"], loc[n].get("sd_r1hz", 0.0)),
                         pmv3(loc[n]["inband"], loc[n].get("sd_inband", 0.0)),
@@ -253,9 +252,9 @@ def main():
 \label{tab:cross}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{ccccccc}
+\begin{tabular}{ccccccccc}
 \toprule
-$N$ & $f^{\star}$/onset & largest step & $r_{\mathrm{edge}}$
+$N$ & $f^{\star}$ & onset & largest-step interval & $r_{\mathrm{edge}}$
 & $r_{1}$ & $\varepsilon_{\mathrm{in}}$ & $\varepsilon_{\infty}$ \\
 \midrule
 %s

@@ -1,6 +1,6 @@
 # Author: Longgang Wang <longgangwang@163.com>
 
-"""Export the eight main-text figures as standalone files.
+"""Export the main-text figures as standalone files.
 
 The figures have to leave as individual files -- vector PDF plus a 600 dpi
 raster -- rather than as crops of the compiled paper.  Cropping the PDF
@@ -38,11 +38,10 @@ FIGURES = [
     (1, "fig_main_cliff"),
     (2, "fig_crosscontrast"),
     (3, "fig_plateau_coupling"),
-    (4, "fig_arch"),
-    (5, "fig_mode_phase_b4"),
-    (6, "fig_bandwidth"),
-    (7, "fig_anchor"),
-    (8, "fig_deep"),
+    (4, "fig_band_ladders"),
+    (5, "fig_anchor"),
+    (6, "fig_deep"),
+    (7, "fig_cost_accuracy"),
 ]
 DPI = 600
 

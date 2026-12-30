@@ -39,16 +39,21 @@ MAIN_ARMS = ("main_fno_a005", "main_fno_a010", "main_fno_a025",
 
 CAP = { "en": dict(
   main=("Cross-frequency generalization of the FNO: mean relative $L_2$ error, "
-        "over \\NumSeedsMain\\ seeds and 200 paired media per frequency. Training "
+        "over \\NumSeedsMain\\ seeds per contrast arm, \\NumSeedsMax\\ for the "
+        "$v_{\\max}=0.25$ arm, and 200 paired media per frequency. Training "
         "uses $f\\in[1,4]$; the header splits the columns at that edge. Rows "
         "marked $\\psi_{\\mathrm{inc}}$ are the trivial baseline "
         "$u_\\theta\\equiv0$."),
   summary=("Generalization cliff per contrast arm: mean relative $L_2$ error over "
-           "\\NumSeedsMain\\ seeds with its seed standard deviation. "
+           "\\NumSeedsMain\\ seeds per arm, \\NumSeedsMax\\ for $v_{\\max}=0.25$, "
+           "with its seed standard deviation. "
            "$\\varepsilon_{\\mathrm{in}}$: mean over the in-band nodes $f\\le4$; "
            "$\\varepsilon_{\\infty}$: mean over $f\\ge6$; "
            "$r_{1}=\\varepsilon(5)/\\varepsilon(4)$: ratio over one unit of $f$ "
-           "past the training edge."),
+           "past the training edge. The three locators ($f^{\\star}$, onset and "
+           "largest-step interval, printed as its lower and upper node) are "
+           "recomputed from the same seed-mean curves by the definitions of "
+           "Section~\\ref{sec:stats}; \\texttt{n/a} means undefined on that arm."),
   nodes=("Test nodes across the band edge. $d$: distance to the nearest "
          "lattice radius; row 3: attained propagator norm; last rows: seed-mean "
          "error. Integer and half-integer nodes sit inside the band, non-lattice "
@@ -66,8 +71,9 @@ CAP = { "en": dict(
   arch=("Architecture comparison at matched budget: families swapped into the "
         "$v_{\\max}=0.25$ and $1.00$ arms, FNO rows of other contrasts kept for "
         "one scale. $\\varepsilon_{\\mathrm{in}}$: in-band mean over $[1,4]$; "
-        "$\\varepsilon_{f}$: mean relative $L_{2}$ at $f$; "
-        "params (M): million parameters. Seed means, shared seeds."),
+        "$\\varepsilon(f)$: mean relative $L_{2}$ error at frequency $f$; "
+        "Parameters (M): million parameters. Seed means, shared seeds. "
+        "DeepONet is an architecture reference, not a parameter-matched model."),
   band=("Training-band-width ablation at $v_{\\max}=0.25$. The FNO steps at "
         "the band edge, the U-Net rises smoothly; in both the gain sits past the "
         "new edge and the in-band floor is unmoved. Seed means over the same "
@@ -98,11 +104,13 @@ CAP = { "en": dict(
              "medium; $d_z$: standardized paired effect size, "
              "$\\bar\\Delta/\\mathrm{sd}(\\Delta)$; $*$: interval excluding "
              "zero."),
-  arms=("Headline numbers of the %d arms of the contrast, architecture, "
-        "capacity, loss-tangent, mixed-contrast, mode and band-width ladders. "
-        "$\\varepsilon(f)$: seed-mean relative $L_2$; the last column averages "
-        "$f\\ge6$. For the widened-band arms these frequencies lie inside their "
-        "own training band; for the $[1,2]$ arm, far outside."),
+  arms=("Summary of representative experimental configurations and their "
+        "cross-frequency errors: the %d seeded arms of the contrast, "
+        "architecture, capacity, loss-tangent, mixed-contrast, retained-mode "
+        "and training-band groups. $\\varepsilon(f)$: seed-mean relative $L_2$; "
+        "the last column averages $f\\ge6$. The band column gives the training "
+        "band of each arm: on the widened-band arms the last column lies inside "
+        "that band, and on the $[1,2]$ arm far outside it."),
   seeds=("Seed budget by tier, derived from the archived evaluation records. "
          "The arm count is computed from the per-seed evaluation files; "
          "single-seed pilots are excluded from seed-level tests."),
@@ -125,14 +133,19 @@ CAP = { "en": dict(
         "next 512. Metric $\\|\\hat u-u\\|_2/\\|\\psi\\|_2$; a printed "
         "$<0.001$ is a column floor, so its ratio bounds from below. Shipped "
         "heads: Table~\\ref{tab:si_defect}."),
+  trunk=("Born-basis correction on two trunks at $v_{\\max}=0.25$: 200 paired "
+         "media, seeds as listed. The head has no network parameters and is the "
+         "same for either trunk; the head-plus-residual rows train only the "
+         "residual of Eq. (resid)."),
   gridthree=("(a) Reference convergence: one medium drawn at $256^2$ and "
              "downsampled to the two coarser grids. (b) The multi-resolution "
              "crossed-grid model against three targets; levels differ from "
              "Table~\\ref{tab:main} by model and media draw."),
   ci=("Headline scalars with $95\\%$ intervals from \\CIBoot\\ bootstrap "
       "replicates resampling media, one index shared by numerator and "
-      "denominator. Six seeds for the contrast and residual arms, three for "
-      "the U-Net arms; onset: first node reaching half the plateau."),
+      "denominator. Seeds: \\NumSeedsMax\\ for the $v_{\\max}=0.25$ row, "
+      "\\NumSeedsMain\\ for the other FNO and head-plus-residual rows, three for "
+      "the U-Net rows; onset: first node reaching half the plateau."),
   locators=("Three locators on every rung of four control ladders, recomputed "
             "from seed-mean curves. \\emph{n/a}: the threshold is not crossed at "
             "any evaluated node---the in-band floor is too high (low-budget "
@@ -186,18 +199,24 @@ CAP = { "en": dict(
     don="$\\mathrm{DeepONet}$ ($w=32$)",
     h=("model", "params (M)", "train (s/ep.)", "infer. (ms)")),
   fftcost=("Error at equal budget, 200 media, one reference solution. Columns "
-           "count FFT pairs: Born order 8, unpreconditioned Bi-CGSTAB at "
-           "4/16/32/64 pairs, and the four-pair operator. Born diverges above "
-           "$v_{\\max}=0.25$; the solver wins at equal pairs."),
+           "count FFT pairs: truncated Born series at order 8, unpreconditioned "
+           "Bi-CGSTAB at 4/16/32/64 pairs, and the four-pair trained FNO. Born "
+           "diverges for $v_{\\max}>0.25$. At equal FFT-pair budgets, "
+           "Bi-CGSTAB generally achieves lower error, except for the four-pair "
+           "comparison at $v_{\\max}=1.00$ and $f=4$."),
  ),
  "cn": dict(
-  main=("FNO 的跨频率泛化：\\NumSeedsMain\\ 个种子、每个频率 200 个配对介质的"
+  main=("FNO 的跨频率泛化：$v_{\\max}=0.25$ 臂取 \\NumSeedsMax\\ 个种子、其余对比度臂取 "
+        "\\NumSeedsMain\\ 个、每个频率 200 个配对介质的"
         "平均相对 $L_2$ 误差。训练仅使用 $f\\in[1,4]$；表头在该边处拆分各列。"
         "标为 $\\psi_{\\mathrm{inc}}$ 的行是平凡基线 $u_\\theta\\equiv0$。"),
-  summary=("各对比度臂的泛化悬崖汇总：为 \\NumSeedsMain\\ 个随机种子的均值与其种子标准差。"
+  summary=("各对比度臂的泛化悬崖汇总：$v_{\\max}=0.25$ 臂取 \\NumSeedsMax\\ 个种子、其余臂取 "
+           "\\NumSeedsMain\\ 个的均值与标准差。"
            "$\\varepsilon_{\\mathrm{in}}$：训练频带内、留出介质上的平均相对 $L_2$ 误差；"
            "$\\varepsilon_{\\infty}$：$f\\ge6$ 的平均值；"
-           "$r_{1}=\\varepsilon(5)/\\varepsilon(4)$：带缘后一个频率单位内的误差比。"),
+           "$r_{1}=\\varepsilon(5)/\\varepsilon(4)$：带缘后一个频率单位内的误差比。"
+           "三个定位量（$f^{\\star}$、onset 与最大步区间）按第~\\ref{sec:stats}~节定义"
+           "由同一批种子均值曲线重算；\\texttt{n/a} 表示该臂上无定义。"),
   nodes=("跨带缘的测试节点。$d$：到最近格点半径的距离；第三行：可达传播子范数；"
          "末两行：种子均值误差。带内为整数与半整数节点，带外为非格点节点，"
          "故两个水平是在同类节点上比较的。"),
@@ -245,6 +264,8 @@ CAP = { "en": dict(
           "各列为种子与介质均值；图~\\ref{fig:deep} 的深度选择头是另一个预测器。"),
   deep=("解析头深度：$n=200$，配对介质与种子。每行由同一带内前缀拟合；"
         "$M$ 为 Born 项数。末列为训练算子平台与本头平台之比。"),
+  trunk=("Born 基校正换主干：$v_{\\max}=0.25$，200 个配对介质，种子数列于末列。"
+         "头不含网络参数，对两种主干相同；头加残差两行只训练式 (resid) 的残差。"),
   gridthree=("(a) 参考解收敛性：同一介质在 $256^2$ 上生成并降采样。(b) FNO "
              "固定 $64^2$ 输入，对三个目标分辨率评分。$\\varepsilon$ 为种子均值；"
              "(a) 只用单个介质。"),
@@ -716,19 +737,35 @@ def table_summary(ev, arms, cap):
             if e4.size and e5.size and e4[0] > 0:
                 rs.append(float(e5[0] / e4[0]))
         rsd = float(np.std(rs, ddof=1)) if len(rs) > 1 else np.nan
-        rows.append((vmax, ib, ibs, plateau, cliff, a, r2, psd, rsd))
+        # Three locators recomputed from the SAME seed-mean curve by the exact
+        # rules of Section III-D (code/locators.py, gate.py): f* = first node
+        # past the edge above six times the edge node; onset = first node at
+        # half the arm's own plateau (nodes > edge+1); step = largest adjacent
+        # increase with left node at or beyond the edge.
+        i4 = int(np.where(np.isclose(F, 4.0))[0][0])
+        thr = 6.0 * M[i4]
+        fstar = next((float(F[i]) for i in range(i4 + 1, len(F)) if M[i] > thr), None)
+        out = F > 5.0
+        plat_on = float(M[out].mean())
+        onset = next((float(F[i]) for i in range(len(F)) if M[i] > 0.5 * plat_on), None)
+        dd = np.diff(M)
+        k = i4 + int(np.argmax(dd[i4:]))
+        step = (float(F[k]), float(F[k + 1]))
+        rows.append((vmax, ib, ibs, plateau, cliff, a, r2, psd, rsd,
+                     fstar, onset, step))
     # [!ht]: this is the table the surrounding prose reads its numbers from, and
     # a plain [t] let it drift two pages past its first citation once another
     # float was queued ahead of it.  "h" first, then the top of the next page.
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{%s}\n\\label{tab:summary}\n"
-         "\\small\n\\setlength{\\tabcolsep}{4.2pt}\n"
-         "\\begin{tabular}{lcccccc}\n\\toprule\n"
+         "\\small\n\\setlength{\\tabcolsep}{3.2pt}\n"
+         "\\begin{tabular}{lccccccccc}\n\\toprule\n"
          " & \\multicolumn{2}{c}{$\\varepsilon_{\\mathrm{in}}$} & "
          "\\multicolumn{2}{c}{$\\varepsilon_{\\infty}$} & "
-         "\\multicolumn{2}{c}{$r_{1}$} \\\\\n"
+         "\\multicolumn{2}{c}{$r_{1}$} & & & \\\\\n"
          "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\n"
          "$v_{\\max}$ & mean & $\\mathrm{SD}$ & mean & $\\mathrm{SD}$ "
-         "& mean & $\\mathrm{SD}$ \\\\\n\\midrule\n"
+         "& mean & $\\mathrm{SD}$ & $f^{\\star}$ & onset & "
+         "largest-step interval \\\\\n\\midrule\n"
          % cap["summary"])
     # Two separate SD columns would be indistinguishable if both were headed
     # `SD`; the grouped header names the quantity each SD belongs to.  The
@@ -737,10 +774,14 @@ def table_summary(ev, arms, cap):
     # range over fit windows (Section on the step), where it is used to argue
     # that no single exponent is identifiable; printing one point estimate here
     # would contradict that argument in the same manuscript.
-    for (vmax, ib, ibs, plateau, cliff, a, r2, psd, rsd) in rows:
-        t += ("%.2f & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ \\\\\n"
+    def _loc(x):
+        return "%.2f" % x if x is not None else r"\texttt{n/a}"
+    for (vmax, ib, ibs, plateau, cliff, a, r2, psd, rsd,
+         fstar, onset, step) in rows:
+        t += ("%.2f & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ & $%s$ \\\\\n"
               % (vmax, fmt(ib), fmt(ibs), fmt(plateau), fmt(psd), fmt(cliff, 2),
-                 fmt(rsd, 2)))
+                 fmt(rsd, 2), _loc(fstar), _loc(onset),
+                 "%.2f--%.2f" % step))
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n", rows
 
 
@@ -785,10 +826,10 @@ def table_arch(ev, arms, cap):
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{%s}\n\\label{tab:arch}\n"
          "\\small\n\\setlength{\\tabcolsep}{3.2pt}\n"
          "\\begin{tabular}{clcccccc}\n\\toprule\n"
-         "$v_{\\max}$ & %s & %s & $\\varepsilon_{\\mathrm{in}}$ & "
-         "$\\varepsilon_{4}$ & $\\varepsilon_{5}$ & "
-         "$\\varepsilon_{6}$ & $\\varepsilon_{12}$ \\\\\n\\midrule\n"
-         % (cap["arch"], cap["h_lab"][1], cap["h_lab"][3]))
+         "$v_{\\max}$ & %s & Parameters (M) & $\\varepsilon_{\\mathrm{in}}$ & "
+         "$\\varepsilon(f{=}4)$ & $\\varepsilon(f{=}5)$ & "
+         "$\\varepsilon(f{=}6)$ & $\\varepsilon(f{=}12)$ \\\\\n\\midrule\n"
+         % (cap["arch"], cap["h_lab"][1]))
     first = True
     for vmax in arms:
         rows = []
@@ -979,9 +1020,9 @@ def table_fftcost(ev, cap):
          "\\setlength{\\tabcolsep}{4pt}\n"
          "\\begin{tabular}{lcccccc}\n\\toprule\n"
          "& \\multicolumn{5}{c}{unpreconditioned Bi-CGSTAB, FFT pairs}"
-         " & learned \\\\\n"
+         " & Trained FNO \\\\\n"
          "\\cmidrule(lr){2-6}\n"
-         "$f$ & Born, 8 & 4 & 16 & 32 & 64 & $\\varepsilon$ \\\\\n"
+         "$f$ & Truncated Born (8 pairs) & 4 & 16 & 32 & 64 & $\\varepsilon$ \\\\\n"
          "\\midrule\n" % cap["fftcost"])
 
     def big(x):
@@ -3392,6 +3433,34 @@ def tabulated_arms(ev):
     return [p for p, _, _ in _arm_spec() if runs_for(ev, p)]
 
 
+def _arm_group(prefix):
+    """Table grouping for the headline arms, keyed by the arm prefix."""
+    if prefix.startswith(("band_", "uband_")):
+        return "band"
+    if prefix.startswith("mode_"):
+        return "mode"
+    if prefix.startswith(("gamma_", "mixed_")):
+        return "loss"
+    if prefix.startswith(("base_unet", "pmatch_unet", "base_don", "cap_")):
+        return "arch"
+    return "contrast"
+
+
+_ARM_GROUP_TITLE = {
+    "contrast": "Contrast level",
+    "arch": "Architecture and capacity",
+    "loss": "Loss tangent and mixed contrast",
+    "mode": "Retained-mode budget",
+    "band": "Training band",
+}
+
+
+def _arm_band(prefix):
+    """Training band of an arm: the band ladders carry it in the prefix."""
+    m = re.match(r"^u?band_b(\d+)$", prefix)
+    return "[1,%s]" % m.group(1) if m else "[1,4]"
+
+
 def table_arms(ev, cap):
     rows = []
     for prefix, label, vmax in _arm_spec():
@@ -3411,14 +3480,22 @@ def table_arms(ev, cap):
     # mapping from row to stored records is the release manifest's job.
     t = ("\\begin{table" + FLOAT_STAR + "}[ht]\n\\centering\n\\caption{%s}\n\\label{tab:arms}\n"
          "\\footnotesize\n\\setlength{\\tabcolsep}{4.2pt}\n"
-         "\\begin{tabular}{lrrrr}\n\\toprule\n"
-         "configuration & params (M) & $\\varepsilon(4)$ & "
+         "\\begin{tabular}{lccrrr}\n\\toprule\n"
+         "configuration & band & params (M) & $\\varepsilon(4)$ & "
          "$\\varepsilon(5)$ & $\\varepsilon(f\\ge6)$ \\\\\n\\midrule\n"
          % (cap["arms"] % len(rows)))
+    last = None
     for (prefix, label, params, e4, e5, plat) in rows:
-        t += ("%s & %s & $%s$ & $%s$ & $%s$ \\\\\n"
-              % (label,
-                 ("%.1f" % (params / 1e6)) if params else "--",
+        g = _arm_group(prefix)
+        if g != last:
+            if last is not None:
+                t += "\\addlinespace\n"
+            t += ("\\multicolumn{6}{@{}l}{\\textit{%s}} \\\\\n"
+                  % _ARM_GROUP_TITLE[g])
+            last = g
+        t += ("%s & $%s$ & %s & $%s$ & $%s$ & $%s$ \\\\\n"
+              % (label, _arm_band(prefix),
+                 ("%.2f" % (params / 1e6)) if params else "--",
                  fmt(e4), fmt(e5), fmt(plat)))
     return t + "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
 
@@ -3443,20 +3520,28 @@ def table_seeds(ev, cap):
     for k, v in fam.items():
         tiers.setdefault(len(v), []).append(k)
     rows = [
-        (6, "five contrast arms; width-64 capacity arm; three data-ladder "
-            "rungs; head-only and head-plus-residual arms at $v_{\\max}=0.25$; "
-            "residual arms at $v_{\\max}=0.50$ and $1.00$", "yes"),
-        (3, "architecture family; mode and bandwidth ladders; mechanism probes; "
+        (8, "headline tier: $v_{\\max}=0.25$ reference arm; width-64 capacity "
+            "arm; three data-ladder rungs", "yes"),
+        (6, "remaining four contrast arms; head-only and head-plus-residual "
+            "arms at $v_{\\max}=0.25$; residual arms at $v_{\\max}=0.50$ and "
+            "$1.00$", "yes"),
+        (5, "bandwidth rungs $[1,2]$ and $[1,6]$; mode rungs $M=2$ and $M=8$; "
+            "width-96 capacity rung; two input-encoding ablations", "yes"),
+        (3, "architecture family; remaining bandwidth and mode-budget rungs; "
+            "mechanism probes; learning-rate probes; "
             "loss-tangent, mixed-contrast and 300-epoch controls; "
             "contrast-mismatch, conditioning and discrimination arms", "yes"),
-        (1, "few-shot pilots", "no"),
+        (1, "few-shot pilots; multi-scale port at the benchmark protocol", "no"),
     ]
-    t = ("\\begin{table" + FLOAT_STAR + "}[ht]\n\\centering\n\\caption{%s}\n"
+    total = sum(len(tiers.get(tier, [])) for tier, _, _ in rows)
+    t = ("\\begin{table" + FLOAT_STAR + "}[ht]\n\\centering\n"
+         "\\caption{%s The tiers sum to %d arms, the count quoted in the "
+         "text.}\n"
          "\\label{tab:seeds}\n\\footnotesize\n"
          "\\setlength{\\tabcolsep}{4pt}\n"
          "\\begin{tabular}{@{}lp{0.64\\textwidth}cc@{}}\n\\toprule\n"
-         "seeds & configurations in the tier & arms & seed-level test \\\\\n"
-         "\\midrule\n" % cap["seeds"])
+         "seeds & configurations in the tier & arm count & seed-level test \\\\\n"
+         "\\midrule\n" % (cap["seeds"], total))
     for tier, desc, used in rows:
         t += "%d & %s & %d & %s \\\\\n" % (tier, desc, len(tiers.get(tier, [])),
                                             used)
@@ -3911,7 +3996,8 @@ def deep_macros():
             "DAFnoInStrong", "DAPlatMid",
             "BATwoInStrong", "BATwoPlatStrong", "BATwoRStrong",
             "BATwoInMid", "BATwoPlatMid", "BATwoRMid",
-            "DAFnoInMid", "DAFnoPlatMid"]
+            "DAFnoInMid", "DAFnoPlatMid",
+            "BUIn", "BUPlat", "BUR", "BUWinIn", "BUPlatPct", "BUVsHead"]
     d = deep_load()
     if d is None:
         return ["\\newcommand{\\%s}{--}" % k for k in keys]
@@ -4010,8 +4096,7 @@ def deep_macros():
         m["BAOneWinIn"] = fmt(qr(ib, b1[0]), 1)
         m["BAOneWinOut"] = fmt(qr(float(m["DAFnoPlat"]), b1[3]), 1)
         b2 = _ba_stats(ev, "ba_fno_a025_m8_s", v025)
-        if b2:
-            # Four decimals, because this level is ~0.0075: at three it prints
+        if b2:            # Four decimals, because this level is ~0.0075: at three it prints
             # 0.008, one significant digit, and every factor built on it moves.
             # The interval table prints 0.0075 for the same arm, and two
             # printed values for one quantity is the defect this file exists to
@@ -4046,6 +4131,22 @@ def deep_macros():
                     100.0 * float(m["BATwoPlat"]) / float(m["DAPlatSel"]), 0)
                 m["BATwoHeadAbovePct"] = fmt(
                     100.0 * float(m["BATwoPlat"]) / float(m["DAPlatSel"]) - 100.0, 0)
+        # The same construction with the parameter-matched U-Net as residual
+        # trunk (code/run_ba2_unet.py).  The head is trunk-free, so this is the
+        # only architectural ingredient of Eq. (resid): the question it answers
+        # is whether the residual refines the in-band fit on a second family
+        # without contaminating the plateau.
+        b2u = _ba_stats(ev, "ba_unet_a025_m8_s", v025)
+        if b2u:
+            m["BUIn"] = fmt(b2u[0], 4)
+            m["BUPlat"] = fmt(b2u[3], 4)
+            m["BUR"] = fmt(b2u[4], 2)
+            if m.get("DAInSel", "--") != "--":
+                m["BUWinIn"] = fmt(qrp(m["DAInSel"], m["BUIn"]), 1)
+            if m.get("DAPlatSel", "--") != "--":
+                m["BUPlatPct"] = fmt(
+                    100.0 * float(m["BUPlat"]) / float(m["DAPlatSel"]), 0)
+                m["BUVsHead"] = fmt(qr(b2u[3], arm(v025)["plateau_sel"]), 2)
         for vk, tag in (("1.00", "Strong"), ("0.50", "Mid")):
             v = float(vk)
             ref = arm_curves(ev, v) if ev else None
@@ -4075,6 +4176,69 @@ def deep_macros():
     for k in keys:
         out.append("\\newcommand{\\%s}{%s}" % (k, m.get(k, "--")))
     return out
+
+
+def table_trunk(cap):
+    """The Born-basis correction on two trunks, at $v_{\\max}=0.25$.
+
+    The head carries no network parameters: its coefficients are an in-band
+    least-squares fit and the head's own row is the same number whatever trunk
+    it is paired with.  What the table compares is therefore the residual of
+    Eq. (resid), trained on the FNO and on the parameter-matched U-Net under
+    the same data, batch, schedule and seeds.  Every row is scored on the same
+    200 paired media.
+    """
+    ev = load(RES_DIR)
+    d = deep_load()
+    if not ev or d is None:
+        return ""
+    v = 0.25
+
+    def row(pref):
+        nm = runs_for(ev, pref)
+        if not nm:
+            return None
+        Fh, Mh, _ = mean_over_seeds(ev, nm, v)
+        ib, _ = inband(ev, nm, v)
+        sel = Mh[Fh >= 6]
+        if not sel.size:
+            return None
+        return (float(ib), float(np.mean(sel)),
+                ev[nm[0]]["params"] / 1e6, len(nm))
+
+    rows = []
+    for label, trunk, pref in (
+            ("trained operator", "FNO", "main_fno_a025_"),
+            ("trained operator", "U-Net (matched)", "pmatch_unet_a025_"),
+            ("head + residual", "FNO", "ba_fno_a025_m8_"),
+            ("head + residual", "U-Net (matched)", "ba_unet_a025_m8_")):
+        r = row(pref)
+        if r:
+            rows.append((label, trunk, r[2], r[0], r[1], r[3]))
+    a = d["sel"]["arms"]["0.25"]
+    head = ("Born-basis head", "none", 0.0, a["in_band_sel"],
+            a["plateau_sel"], None)
+    t = ("\\begin{table" + FLOAT_STAR + "}[ht]\n\\centering\n\\caption{%s}\n"
+         "\\label{tab:trunk}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
+         "\\begin{tabular}{llrrrr}\n\\toprule\n"
+         "predictor & residual trunk & params (M) & "
+         "$\\varepsilon_{\\mathrm{in}}$ & $\\varepsilon_{\\infty}$ & seeds "
+         "\\\\\n\\midrule\n" % cap["trunk"])
+    for label, trunk, par, ib, pl, ns in [head] + rows:
+        if label == "Born-basis head":
+            t += ("%s & %s & %s & $%s$ & $%s$ & $0$ \\\\\n"
+                  % (label, trunk, "0", fmt(ib), fmt(pl)))
+            t += "\\midrule\n"
+        else:
+            # Same precision the prose prints for the same quantity: the
+            # composite rows are quoted at four decimals in Section VI, the
+            # trained rows at three, and a cell must not disagree with the
+            # sentence that cites it.
+            nd = 4 if label.startswith("head + residual") else 3
+            t += ("%s & %s & $%.2f$ & $%s$ & $%s$ & $%d$ \\\\\n"
+                  % (label, trunk, par, fmt(ib, nd), fmt(pl, nd), ns))
+    t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
+    return t
 
 
 def table_deep(cap):
@@ -4136,7 +4300,7 @@ def table_deep(cap):
         # No \ref here: the depth table now lives in the supplement, which is a
         # separate document and cannot resolve the anchor table's label.  The
         # row still says which arm it is -- the shallow head the main text fits.
-        t += (" & two-term anchor & $2$ & "
+        t += (" & two-term Born anchor & $2$ & "
               "$%s$ & $%s$ & $%s$ \\\\\n"
               % (fmt(ib2) if ib2 is not None else "n/a",
                  fmt(a["plateau_m2"]),
@@ -4492,6 +4656,7 @@ def inband_macros():
     # arm code -> (macro tag, key of the sweep block in the eval archive)
     arms = (("W", "a025", "0.25"), ("M", "a050", "0.50"),
             ("S", "a100", "1.00"))
+    arm_code = {tag: code for tag, code, _ in arms}
 
     spans, rates, edges, dips, dipsd, mono = {}, {}, {}, {}, {}, {}
     for tag, code, sw in arms:
@@ -4553,8 +4718,8 @@ def inband_macros():
         out["InBandEdgeOverSpan" + tag] = fmt(edges[tag], 1)
         out["InBandStep" + tag] = fmt(dips[tag], 1)
         out["InBandStepSD" + tag] = fmt(dipsd[tag], 1)
-        nseed = len(glob.glob(os.path.join(C.RES,
-                                           "eval_main_fno_%s_s*.json" % code)))
+        nseed = len(glob.glob(os.path.join(
+            C.RES, "eval_main_fno_%s_s*.json" % arm_code[tag])))
         out["InBandMono" + tag] = "%d/%d" % (mono[tag], nseed)
         # The sentence in Section VI-A reports how many seeds show the fall,
         # not how many are monotone.  Emitting the complement here is what
@@ -4884,6 +5049,16 @@ def loc_macros():
         m["LocModeInLo"] = fmt(min(md_ins), 3)
         m["LocModeInHi"] = fmt(max(md_ins), 3)
         m["LocModeInRatio"] = fmt(max(md_ins) / min(md_ins), 1)
+    post = [r["inband"] for r in md
+            if r["inband"] and str(r["label"]).isdigit()
+            and int(r["label"]) >= 8]
+    if post:
+        m["LocModeInHiBudget"] = fmt(max(post), 3)
+    # band ladder: the in-band floor over the rungs that define a locator
+    bd_ins = [r["inband"] for r in bd if r["fstar"] is not None and r["inband"]]
+    if len(bd_ins) > 1:
+        m["LocBandInLo"] = fmt(min(bd_ins), 3)
+        m["LocBandInHi"] = fmt(max(bd_ins), 3)
     # the widest band: the grid lies inside the trained band, so no locator exists
     off = [r for r in bd if r["fstar"] is None and r["onset"] is None
            and r["step"] is None]
@@ -5613,6 +5788,7 @@ def build(lang):
         "disc": table_disc(cap),
         "anchor": table_anchor(cap, lang),
         "deep": table_deep(cap),
+        "trunk": table_trunk(cap),
         "gridthree": table_gridthree(cap),
         "ci": table_ci(cap),
         "locators": table_locators(cap),
@@ -5830,15 +6006,16 @@ def review_block(lang):
         gain = 100.0*(1.0-arms["Tune300"]["ib"]/arms["Ref"]["ib"])
         mac.append("\\newcommand{\\ProbeTuneGain}{%s}" % fmt(gain, 1))
 
-    # The locators are defined in the main text's error-metrics subsection
-    # (III-D); the caption used to name the old "Section VI", which after the
-    # reorganisation points at the Born-basis section instead.  Written as a
-    # \ref so a later move cannot leave a wrong number behind.
-    cap = ("Mechanism arms at $v_{\\max}=0.25$; locators follow "
-           "Section~\\ref{sec:stats}; "
-           "the edge ratio is $\\varepsilon(4.25)/\\varepsilon(4)$. Seeds: six "
-           "for the reference and three for every probe, including 300 epochs; "
-           "FiLM conditions the FNO trunk.")
+    # The locators are defined in the main text's error-metrics subsection.
+    # This table now sits in the supplement, where a \ref to a main-text
+    # label cannot resolve: the number printed as "??" would go unnoticed in a
+    # supplement the reader reads separately.  The definitions are therefore
+    # stated in the caption itself, and the main text names the section.
+    cap = ("Mechanism arms at $v_{\\max}=0.25$. The edge ratio is "
+           "$\\varepsilon(4.25)/\\varepsilon(4)$; $f^{\\star}$, onset and "
+           "step are the three locators of the main text. Seeds: "
+           "\\NumSeedsMax{} for the reference and the count in the $n$ "
+           "column for each probe.")
     head = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
             + "}\n\\label{tab:probes}\n\\small\n"
               "\\setlength{\\tabcolsep}{3.6pt}\n"
@@ -5896,7 +6073,7 @@ def review_block(lang):
           + "}\n\\label{tab:scatter}\n\\small\n"
             "\\setlength{\\tabcolsep}{4pt}\n"
             "\\begin{tabular}{@{}llcccc@{}}\n\\toprule\n"
-            "$v_{\\max}$ & transfer & $\\delta\\psi\,(f=4)$ & "
+            "$v_{\\max}$ & sampling scheme & $\\delta\\psi\,(f=4)$ & "
             "$\\delta u\,(f=4)$ & $\\delta\\psi\,(f=12)$ & "
             "$\\delta u\,(f=12)$ \\\\\n\\midrule\n")
     b2 = ""
@@ -5937,7 +6114,7 @@ def review_block(lang):
 
 TAB_ORDER = ("main", "summary", "banddown", "propnorm", "paired", "arch", "band",
              "mode", "data", "born", "cost", "fftcost", "nodes", "axial", "realgeo", "arms", "c1", "disc",
-             "anchor", "deep", "gridthree", "ci",
+             "anchor", "deep", "trunk", "gridthree", "ci",
              "locators", "res", "si_paired", "seeds", "si_mixed", "si_gamma",
              "probes", "scatter", "modalweight", "fdr", "moderes", "gammak", "cbs", "precond",
              "modegrad", "tost")
@@ -6007,12 +6184,18 @@ def evidence_block(lang):
     # Table: modal-weight growth by train band x radial mode band.
     cap = ("Growth of per-mode spectral weights relative to a same-seed "
            "untrained initialization, averaged over spectral layers and "
-           "in/out channels. Radial mode index r is in units of cycles per "
-           "domain. Seed means; n given per arm.")
+           "in/out channels. Radial mode index $r$ is in units of cycles per "
+           "domain; columns are grouped into low ($r<4$), intermediate "
+           "($4\\le r<8$) and high ($r\\ge8$) radial modes. Entries are "
+           "weight-norm growth factors, not gradients or cumulative parameter "
+           "updates. Seed means; $n$ given per arm.")
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
          + "}\n\\label{tab:modalweight}\n\\small\n"
            "\\setlength{\\tabcolsep}{4pt}\n"
            "\\begin{tabular}{lccccccc}\n\\toprule\n"
+           "& & \\multicolumn{2}{c}{low} & \\multicolumn{2}{c}{intermediate} "
+           "& \\multicolumn{2}{c}{high} \\\\\n"
+           "\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-8}\n"
            "train band & $n$ & $r<2$ & $2\\!\\!-\\!\\!4$ & $4\\!\\!-\\!\\!6$ "
            "& $6\\!\\!-\\!\\!8$ & $8\\!\\!-\\!\\!12$ & $12\\!\\!-\\!\\!20$ "
            "\\\\\n\\midrule\n")
@@ -6029,17 +6212,20 @@ def evidence_block(lang):
 
     # Table: BH FDR by family.
     cap = ("Benjamini-Hochberg step-up control at $q=0.05$ within each "
-           "reported comparison family; p-values recomputed from the "
-           "archived paired-test records. Rejected / lost count how many "
-           "comparisons change or keep their verdict after adjustment.")
+           "reported comparison family (not across all tests in the paper); "
+           "p-values recomputed from the archived paired-test records. "
+           "Significant before: nominal $p<0.05$; significant after BH-FDR: "
+           "surviving the within-family adjustment.")
     t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
          + "}\n\\label{tab:fdr}\n\\small\n"
            "\\setlength{\\tabcolsep}{4pt}\n"
            "\\begin{tabular}{lccc}\n\\toprule\n"
-           "family & tests & rejected & lost \\\\\n\\midrule\n")
+           "Comparison family & Tests & Significant before & "
+           "Significant after BH-FDR \\\\\n\\midrule\n")
     for name, d in fd["families"].items():
         t += "%s & %d & %d & %d \\\\\n" % (
-            name.replace("_", " "), d["n"], d["n_reject"], d["n_lost"])
+            name.replace("_", " "), d["n"], d["n_reject"] + d["n_lost"],
+            d["n_reject"])
     t += "\\bottomrule\n\\end{tabular}\n\\end{table" + FLOAT_STAR + "}\n"
     tabs["fdr"] = t
 
@@ -6254,25 +6440,27 @@ def evidence_block(lang):
         mac.append("\\newcommand{\\TostEquivYes}{%s}"
                    % ("yes" if td["equivalent"] else "no"))
         cap = ("TOST for the in-band error floor of the width-64 capacity arm "
-               "against the reference arm, $\\TostN{}$ seeds each. Pre-registered "
-               "margin $\\Delta=0.01$ absolute $L_2$. The 90\\% CI lies inside "
-               "$(-\\Delta,\\Delta)$: equivalence at $\\alpha=0.05$ holds (max "
-               "one-sided $p=\\TostP{}$), not equality of point estimates, and "
-               "does not test locator equivalence.")
+               "against the reference arm, $\\TostN{}$ seeds each. Absolute "
+               "equivalence margin $\\Delta_{\\mathrm{eq}}=0.01$ in relative $L_2$, "
+               "specified for this analysis; the 90\\% CI "
+               "lies inside $(-\\Delta_{\\mathrm{eq}},\\Delta_{\\mathrm{eq}})$, so "
+               "equivalence at $\\alpha=0.05$ holds (max "
+               "one-sided $p=\\TostP{}$). The test concerns the in-band error "
+               "floor only, not the boundary locators.")
         body = ("\\begin{tabular}{lccc}\n\\toprule\n"
                 "quantity & value \\\\\n\\midrule\n"
                 "reference floor & %.4f $\\pm$ %.4f \\\\\n"
                 "width-64 floor & %.4f $\\pm$ %.4f \\\\\n"
-                "difference (64 $-$ ref) & %.4f \\\\\n"
-                "margin $\\Delta$ & %.3f \\\\\n"
+                "Mean paired difference (64 $-$ ref) & %.4f \\\\\n"
+                "Equivalence margin $\\Delta_{\\mathrm{eq}}$ & %.3f \\\\\n"
                 "90\\%% CI of difference & $[%.4f,\\,%.4f]$ \\\\\n"
                 "TOST max one-sided $p$ & %.4g \\\\\n"
-                "in-band floor equivalent at $\\alpha=0.05$ & %s \\\\\n"
+                "Equivalence of in-band error floor & %s \\\\\n"
                 "\\bottomrule\n\\end{tabular}\n") % (
                     td["ref_mean"], td["ref_sd"], td["cap_mean"], td["cap_sd"],
                     td["diff_cap_minus_ref"], td["delta_abs"],
                     td["ci90"][0], td["ci90"][1], td["tost_p"],
-                    "yes" if td["equivalent"] else "no")
+                    "established" if td["equivalent"] else "not established")
         t = ("\\begin{table" + FLOAT_STAR + "}\n\\centering\n\\caption{" + cap
              + "}\n\\label{tab:tost}\n\\small\n"
                "\\setlength{\\tabcolsep}{4pt}\n" + body

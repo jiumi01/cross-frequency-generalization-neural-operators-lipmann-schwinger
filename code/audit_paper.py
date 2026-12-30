@@ -648,23 +648,93 @@ def check_rederived(folder):
                 % (k, have[k], got[k]))
 
 
-# ---------------------------------------------------------------------------
-def _si_table_text(txt, label):
-    """Body of the SI float carrying `label`, ending at the closing float.
+def _check_main_scatter_gridconv(folder, n_fail0):
+    """Audit main-text tab:scatter (16 cells) against generic gridcheck JSONs."""
+    mp = os.path.join(folder, "main.tex")
+    mraw = open(mp, encoding="utf-8").read() if os.path.exists(mp) else ""
+    sblk = _si_table_text(mraw, "label{tab:scatter}", folder)
+    if sblk is None:
+        bad("grid-convergence table missing: neither SI grid table nor main "
+            "tab:scatter is included by main.tex")
+        return
+    want = {}
+    for vm, tag in (("0.25", "025"), ("1.00", "100")):
+        d = json.load(open(os.path.join(
+            C.RES, "resubmit_gridcheck_generic_v%s.json" % tag), encoding="utf-8"))
+        rows = d["rows"]
+        for meth in ("block|block", "point|stride"):
+            vals = []
+            for fv in (4, 12):
+                r = [x for x in rows if int(x["f"]) == fv]
+                if len(r) != 1:
+                    bad("gridcheck v%s f=%d row count != 1" % (tag, fv))
+                    return
+                for q in ("psi", "u"):
+                    vals.append("%.4f" % r[0]["cells"][meth + "|" + q]["d64v256"])
+            want[(vm, meth)] = vals
+    got = {k: [] for k in want}
+    for head, nums in _numeric_rows(sblk):
+        if head in ("0.25", "1.00") and len(nums) == 4:
+            bucket = "block|block" if not got[(head, "block|block")] else "point|stride"
+            got[(head, bucket)] = nums
+    n_checked = 0
+    for key, wvals in want.items():
+        gvals = got[key]
+        if len(gvals) != 4:
+            bad("main tab:scatter row %s missing or has %d numeric cells"
+                % (key, len(gvals)))
+            continue
+        for cell, w in zip(gvals, wvals):
+            n_checked += 1
+            if cell != w:
+                bad("main tab:scatter %s prints %s, record gives %s"
+                    % (key, cell, w))
+    if n_checked != 16:
+        bad("main tab:scatter: checked %d of 16 cells" % n_checked)
+    if len(FAIL) == n_fail0:
+        ok("Main grid-difference table tab:scatter: %d printed cells match "
+           "the generic gridcheck records" % n_checked)
 
-    The SI's grid-convergence table is the one table still typed by hand: it
-    carries three panels, one of which (`systematic 256^2 check`) has no
-    generator behind it.  A hand-typed table of 31 numbers drifts from its
-    records exactly the way the body did before every number moved into
-    gen_macros -- silently.  This reads the printed cells back and compares
-    each with a recomputation from the records, so the table stays hand-typed
-    without being unchecked.
+
+# ---------------------------------------------------------------------------
+def _si_expand_inputs(txt, folder, depth=0):
+    """Inline \\input{...} so labels in si_tab_*.tex are visible to table gates."""
+    if depth >= 6 or folder is None:
+        return txt
+    pat = re.compile(r"\\input\{([^}]+)\}")
+
+    def _sub(m):
+        name = m.group(1).strip()
+        for cand in (os.path.join(folder, name),
+                     os.path.join(folder, name + ".tex")):
+            if os.path.isfile(cand):
+                sub = open(cand, encoding="utf-8").read()
+                return _si_expand_inputs(sub, folder, depth + 1)
+        return m.group(0)
+
+    new = pat.sub(_sub, txt)
+    return new if new == txt else _si_expand_inputs(new, folder, depth + 1)
+
+
+def _si_table_text(txt, label, folder=None):
+    """Body of the SI table float carrying `label`, ending at the closing float.
+
+    Handles both table and table* environments and labels placed inside
+    \\input{...} files (V153 split/merged SI tables).  Used by the
+    grid-convergence cell audit, which compares printed cells against
+    results/*.json records independently of the generator.
     """
+    txt = _si_expand_inputs(txt, folder)
     i = txt.find(label)
     if i < 0:
         return None
-    j = txt.find("\\end{table*}", i)
-    return txt[i:j if j > 0 else len(txt)]
+    ends = []
+    for tok in ("\\end{table}", "\\end{table*}"):
+        j = txt.find(tok, i)
+        if j >= 0:
+            ends.append((j, len(tok)))
+    j, ln = min(ends) if ends else (len(txt), 0)
+    return txt[i:j + ln]
 
 
 def _numeric_rows(block):
@@ -676,6 +746,7 @@ def _numeric_rows(block):
         cells = [c.strip() for c in ln.rstrip("\\").split("&")]
         nums = []
         for c in cells[1:]:
+            c = c.replace("$", "").strip()
             m = re.fullmatch(r"[-+]?\d+\.\d+", c)
             if m:
                 nums.append(c)
@@ -687,17 +758,28 @@ def _numeric_rows(block):
 
 
 def check_si_gridconv(folder):
-    """Recompute every printed cell of SI Table 6 from results/*.json."""
+    """Recompute all 43 audited SI grid-convergence cells from results/*.json.
+
+    Compatible with both the legacy tab:si_gridconv float and the V153 merged
+    tab:gridthree float (which lives in \\input{si_tab_gridthree.tex}).  Panels
+    are identified by row signatures rather than positional index so extra
+    merged sub-panels cannot shift the audit onto the wrong tabular.
+    """
+    n_fail0 = len(FAIL)
     si = os.path.join(folder, "SI_main.tex")
     if not os.path.exists(si):
         bad("SI_main.tex missing"); return
-    blk = _si_table_text(open(si, encoding="utf-8").read(), "label{tab:si_gridconv}")
+    raw = open(si, encoding="utf-8").read()
+    blk = (_si_table_text(raw, "label{tab:si_gridconv}", folder)
+           or _si_table_text(raw, "label{tab:gridthree}", folder))
     if blk is None:
-        bad("SI Table 6 (tab:si_gridconv) not found"); return
-    panels = blk.split("\\begin{tabular}")
-    if len(panels) < 4:
-        bad("SI Table 6: expected three tabular panels, found %d"
-            % (len(panels) - 1)); return
+        # V154 removed the SI grid-convergence table; the main text's Table 2
+        # (tab:scatter) is then the only surviving grid-difference table and
+        # must itself be audited, or the gate fails closed when absent.
+        _check_main_scatter_gridconv(folder, n_fail0)
+        return
+    tabs = [p.split("\\end{tabular}")[0]
+            for p in blk.split("\\begin{tabular}")[1:]]
 
     ref = json.load(open(os.path.join(C.RES, "grid_conv_ref.json"),
                          encoding="utf-8"))
@@ -709,67 +791,86 @@ def check_si_gridconv(folder):
                                        "eval_main_fno_a025_128_s0.json"),
                           encoding="utf-8"))
 
-    # (a) reference-solution discretization error, 200-media draw
     want = {}
     for vmax, rows in ref["rows"].items():
         if vmax == "verify_256":
             continue
         want[float(vmax)] = {r["f"]: "%.3f" % r["mean"] for r in rows}
-    got = _numeric_rows(panels[1])
+    w256 = {r["f"]: ("%.3f" % r["delta_64_vs_128"], "%.3f" % r["delta_128_vs_256"])
+            for r in ref256["rows"]}
+    freqs = (4.0, 4.25, 4.5, 6.0, 8.0, 12.0)
+    rows_m = model["res"]["main_fno_a025_s0"]["rows"]
+    want_b = [["%.3f" % r["eps_64"] for r in rows_m if r["f"] in freqs],
+              ["%.3f" % r["eps_128in"] for r in rows_m if r["f"] in freqs],
+              ["%.3f" % r["mean"] for r in e128["rows"] if r["f"] in freqs]]
+
+    def n_a_rows(tb):
+        out = []
+        for h, n in _numeric_rows(tb):
+            try:
+                v = float(h)
+            except ValueError:
+                continue
+            if v in want and len(n) == 3:
+                out.append((v, n))
+        return out
+
+    def n_b256_rows(tb):
+        out = []
+        for h, n in _numeric_rows(tb):
+            m = re.match(r"([\d.]+)", h)
+            if m and float(m.group(1)) in w256 and len(n) == 2:
+                out.append((float(m.group(1)), n))
+        return out
+
+    def n_fno_rows(tb):
+        return [(h, n) for h, n in _numeric_rows(tb)
+                if len(n) == 6 and ("\\varepsilon" in h or "\\epsilon" in h)]
+
+    a_tabs = [t for t in tabs if len(n_a_rows(t)) == 5]
+    b_tabs = [t for t in tabs if len(n_b256_rows(t)) == 5]
+    m_tabs = [t for t in tabs if len(n_fno_rows(t)) == 3]
+    if not (len(a_tabs) == len(b_tabs) == len(m_tabs) == 1):
+        bad("SI grid-convergence tabular signatures not unique: "
+            "contrast=%d, 256^2=%d, fno=%d (expected 1 each)"
+            % (len(a_tabs), len(b_tabs), len(m_tabs)))
+        return
+
+    # (a) reference-solution discretization error, 200-media draw
     n_a = 0
-    for head, nums in got:
-        try:
-            v = float(head)
-        except ValueError:
-            continue
-        if v not in want or len(nums) != 3:
-            continue
+    for v, nums in n_a_rows(a_tabs[0]):
         for f, cell in zip((4.0, 8.0, 12.0), nums):
             n_a += 1
             if cell != want[v][f]:
-                bad("SI Table 6(a): v=%.2f f=%d prints %s, record gives %s"
+                bad("SI gridconv(a): v=%.2f f=%d prints %s, record gives %s"
                     % (v, f, cell, want[v][f]))
-    if n_a == 0:
-        bad("SI Table 6(a): no rows matched the record's contrast grid")
+    if n_a != 15:
+        bad("SI gridconv(a): checked %d of 15 cells" % n_a)
 
     # 256^2 systematic check, 8-media draw
-    w256 = {r["f"]: ("%.3f" % r["delta_64_vs_128"], "%.3f" % r["delta_128_vs_256"])
-            for r in ref256["rows"]}
     n_b = 0
-    for head, nums in _numeric_rows(panels[2]):
-        m = re.match(r"([\d.]+)", head)
-        if not m or len(nums) != 2:
-            continue
-        f = float(m.group(1))
-        if f not in w256:
-            continue
+    for f, nums in n_b256_rows(b_tabs[0]):
         for cell, w in zip(nums, w256[f]):
             n_b += 1
             if cell != w:
-                bad("SI Table 6(256^2): f=%.2f prints %s, record gives %s"
+                bad("SI gridconv(256^2): f=%.2f prints %s, record gives %s"
                     % (f, cell, w))
     if n_b != 10:
-        bad("SI Table 6(256^2): checked %d of 10 cells" % n_b)
+        bad("SI gridconv(256^2): checked %d of 10 cells" % n_b)
 
-    # (b) FNO error curves: rows 1-2 on the 100-media convergence draw,
-    #     row 3 on the 200-media test draw (the only record of the retrain)
-    freqs = (4.0, 4.25, 4.5, 6.0, 8.0, 12.0)
-    rows = model["res"]["main_fno_a025_s0"]["rows"]
-    want_b = [["%.3f" % r["eps_64"] for r in rows if r["f"] in freqs],
-              ["%.3f" % r["eps_128in"] for r in rows if r["f"] in freqs],
-              ["%.3f" % r["mean"] for r in e128["rows"] if r["f"] in freqs]]
-    got_b = [(h, n) for h, n in _numeric_rows(panels[3]) if len(n) == 6]
+    # FNO error curves: rows 1-2 on the convergence draw, row 3 on test draw
+    got_b = n_fno_rows(m_tabs[0])
     if len(got_b) != 3:
-        bad("SI Table 6(b): expected 3 rows of 6, found %d" % len(got_b))
+        bad("SI gridconv(FNO): expected 3 rows of 6, found %d" % len(got_b))
     else:
         for (head, nums), want_row in zip(got_b, want_b):
             for f, cell, w in zip(freqs, nums, want_row):
                 if cell != w:
-                    bad("SI Table 6(b) [%s]: f=%s prints %s, record gives %s"
+                    bad("SI gridconv(FNO) [%s]: f=%s prints %s, record gives %s"
                         % (head, f, cell, w))
-    if not FAIL:
-        ok("SI Table 6: %d printed cells match the records (a, 256^2, b)"
-           % (n_a + n_b + 18))
+    if len(FAIL) == n_fail0:
+        ok("SI grid-convergence table: %d printed cells match the records "
+           "(15 contrasts + 10 256^2 + 18 FNO curves)" % (n_a + n_b + 18))
 
 
 # ---------------------------------------------------------------------------

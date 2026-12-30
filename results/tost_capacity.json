@@ -1,48 +1,48 @@
 {
   "paper_margin": {
-    "ref_mean": 0.091756,
-    "ref_sd": 0.002257,
-    "cap_mean": 0.088947,
-    "cap_sd": 0.001455,
-    "n_ref": 6,
-    "n_cap": 6,
-    "delta_abs": 0.002844,
-    "diff_cap_minus_ref": -0.002809,
-    "se": 0.001096,
-    "df": 8.543,
+    "ref_mean": 0.091284,
+    "ref_sd": 0.002552,
+    "cap_mean": 0.089602,
+    "cap_sd": 0.001778,
+    "n_ref": 8,
+    "n_cap": 8,
+    "delta_abs": 0.001643,
+    "diff_cap_minus_ref": -0.001681,
+    "se": 0.0011,
+    "df": 12.5,
     "ci90": [
-      -0.004831,
-      -0.000787
+      -0.003634,
+      0.000272
     ],
-    "tost_p": 0.487563,
+    "tost_p": 0.51357,
     "equivalent": false,
     "ci_inside_margin": false,
     "alpha": 0.05,
     "arm_no_effect": "capacity width-64 vs reference",
-    "delta_rel_pct": 3.1,
+    "delta_rel_pct": 1.8,
     "delta_basis": "paper-stated tolerance = CapInBandDelta percent of the reference floor"
   },
   "practical_margin": {
-    "ref_mean": 0.091756,
-    "ref_sd": 0.002257,
-    "cap_mean": 0.088947,
-    "cap_sd": 0.001455,
-    "n_ref": 6,
-    "n_cap": 6,
+    "ref_mean": 0.091284,
+    "ref_sd": 0.002552,
+    "cap_mean": 0.089602,
+    "cap_sd": 0.001778,
+    "n_ref": 8,
+    "n_cap": 8,
     "delta_abs": 0.01,
-    "diff_cap_minus_ref": -0.002809,
-    "se": 0.001096,
-    "df": 8.543,
+    "diff_cap_minus_ref": -0.001681,
+    "se": 0.0011,
+    "df": 12.5,
     "ci90": [
-      -0.004831,
-      -0.000787
+      -0.003634,
+      0.000272
     ],
-    "tost_p": 6.6e-05,
+    "tost_p": 3e-06,
     "equivalent": true,
     "ci_inside_margin": true,
     "alpha": 0.05,
     "arm_no_effect": "capacity width-64 vs reference",
-    "delta_rel_pct": 3.1,
-    "delta_basis": "pre-registered practical margin = 0.01 absolute relative L2 (about 11% of the reference floor)"
+    "delta_rel_pct": 1.8,
+    "delta_basis": "analysis margin = 0.01 absolute relative L2 (about 11% of the reference floor); no dated pre-registration"
   }
 }

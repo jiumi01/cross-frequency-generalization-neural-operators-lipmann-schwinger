@@ -177,14 +177,15 @@ def emit_tex(out):
     cap = ("Crossed spatial-statistics test at $v_{\\max}=0.25$: three "
            "training-medium families on the common test set, three paired "
            "seeds, no retraining. $\\varepsilon_{\\mathrm{in}}$ is the error over "
-           "$f\\le4$ and $r_{1}=\\varepsilon(5)/\\varepsilon(4)$; locators follow "
-           "Section~\\ref{sec:stats}, plateau the mean over $f\\ge6$ against "
-           "the paired trivial baseline.")
+           "$f\\le4$; $r_{1}=\\varepsilon(5)/\\varepsilon(4)$; locators follow "
+           "Section~\\ref{sec:stats}; plateau/trivial is the mean error over "
+           "$f\\ge6$ divided by the paired trivial baseline, and the ratio is "
+           "written as mean$\\pm$SD over seeds.")
     rows = []
     for tag, label in (("Broad", "0.06"), ("Mid", "0.12"), ("Narrow", "0.24")):
         a = A[tag]
         rows.append(
-            "$%s$ & 3 & $%s$ & $%s$ & $%s$ / $%s$ / $%.2f$--$%.2f$ & $%s$ & $%s$ \\\\\n"
+            "$%s$ & 3 & $%s$ & $%s$ & $%s$ & $%s$ & $%.2f$--$%.2f$ & $%s$ & $%s$ \\\\\n"
             % (label, pair(tag, "inband", 4), pair(tag, "r1", 2),
                m(tag, "fstar", 2), m(tag, "onset", 2),
                a["step"][0], a["step"][1],
@@ -192,10 +193,11 @@ def emit_tex(out):
                "%.3f\\pm%.3f" % (a["ratio"], a["ratio_sd"])))
     tab = (
         "\\begin{table*}\n\\centering\n\\caption{%s}\n"
-        "\\label{tab:crossint}\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
-        "\\begin{tabular}{lcccccc}\n\\toprule\n"
+        "\\label{tab:crossint}\n\\small\n\\setlength{\\tabcolsep}{3.6pt}\n"
+        "\\begin{tabular}{lcccccccc}\n\\toprule\n"
         "$\\ell_c$ & seeds & $\\varepsilon_{\\mathrm{in}}$ & $r_{1}$ & "
-        "locators ($f^{\\star}$ / onset / step) & plateau & plateau/trivial \\\\\n"
+        "$f^{\\star}$ & onset & largest-step interval & plateau & "
+        "plateau/trivial \\\\\n"
         "\\midrule\n%s\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
         % (cap, "".join(rows)))
     for sub, folder in (("paper", "en"), ("submission", "paper_en")):

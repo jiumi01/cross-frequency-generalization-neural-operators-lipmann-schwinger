@@ -48,7 +48,11 @@ NBOOT = 4000
 # against 7.31) with nothing on the page to say so.  A referee who divides the
 # printed eps(5) by the printed eps(4) then cannot recover r.  load_arm() takes
 # whatever per-cell files exist, so the six-seed arms now carry six here too.
-SEEDS = (0, 1, 2, 3, 4, 5)
+# 2026-12-25: the headline tier is eight seeds and five arms reached it, so the
+# enumerator runs to seven; arms that never ran a middle seed keep the seeds
+# they have and report that count, which is why the interval table prints the
+# seed count beside every row.
+SEEDS = (0, 1, 2, 3, 4, 5, 6, 7)
 FREQS = C.F_TEST
 PLAT_F = [f for f in FREQS if f >= 6.0]
 

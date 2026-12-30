@@ -299,27 +299,42 @@ def seed_guard(ev):
     # and it broke the moment a single-seed control (the 300-epoch retrain) and
     # a four-arm extension were added: the odd set then contained {0..5}, {0..2}
     # and {0}, which are nested, not equal.  The invariant the paired tests
-    # actually need is nesting: every arm's seeds are a prefix of the widest
-    # set, so any comparison runs on the intersection and no arm contributes a
-    # seed that the others do not have.  Equality was never the property.
+    # 2026-12-25: the M6 replication pass trained seeds 6 and 7 on seven
+    # three-seed arms, which left those arms on {0,1,2,6,7} -- a subset of the
+    # widest set but not a prefix of the integers.  The prefix condition was
+    # never the scientific one: what the paired tests need is that every arm's
+    # seeds lie inside one common set, so that a comparison runs on the
+    # intersection, and that arms quoted under one count share that one set, so
+    # that "n seeds" names a set rather than a number.  The rule is therefore:
+    # every arm's seed set is a subset of the widest set, and arms of the same
+    # size carry one identical set.
     ext = set(max(fam.values(), key=len))
     offenders = {}
     for k, v in fam.items():
-        if not v or v != set(range(len(v))):
-            offenders[k] = sorted(v)
-        elif not v <= ext:
+        if v and not v <= ext:
             offenders[k] = sorted(v - ext)
     if offenders:
-        bad("arm seed sets are not nested prefixes of %s: %s"
+        bad("arm seed sets are not contained in the widest set %s: %s"
             % (sorted(ext), offenders))
+        return
+    sets_by_tier = {}
+    for k, v in fam.items():
+        sets_by_tier.setdefault(len(v), set()).add(frozenset(v))
+    split = {n: [sorted(s) for s in ss]
+             for n, ss in sets_by_tier.items() if len(ss) > 1}
+    if split:
+        bad("arms of one seed tier carry different seed sets: %s" % split)
         return
     tiers = {}
     for k, v in fam.items():
         tiers.setdefault(len(v), []).append(k)
     ok("%d arms share the widest seed set %s; the remaining tiers are %s, each "
-       "a prefix of it, so every paired comparison runs on a common subset"
+       "a subset of it, and arms of one tier share one set, so every paired "
+       "comparison runs on a common subset"
        % (len(tiers[max(tiers)]), sorted(ext),
-          ", ".join("%d arms at %d seeds" % (len(tiers[c]), c)
+          ", ".join("%d arms at %d seeds on %s"
+                    % (len(tiers[c]), c,
+                       sorted(next(iter(sets_by_tier[c]))))
                     for c in sorted(tiers) if c != max(tiers))))
 
 

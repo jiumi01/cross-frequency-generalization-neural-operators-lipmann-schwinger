@@ -714,7 +714,11 @@ def fig_main(evals, out):
     arms = C.VMAX_LIST
     fig = plt.figure(figsize=(FULL_W, FULL_W * 0.62))
     gs = fig.add_gridspec(2, 6, hspace=0.66, wspace=0.20)
-    cells = [gs[0, 0:2], gs[0, 2:4], gs[0, 4:6], gs[1, 1:3], gs[1, 3:5]]
+    # Five contrast panels in a 3 + 2 block, and the locator panel in the
+    # sixth cell of the second row.  The locator panel needs the full width of
+    # a cell: it carries a frequency axis with three markers on it, and in a
+    # one-column cell the markers and their legend collide with the curve.
+    cells = [gs[0, 0:2], gs[0, 2:4], gs[0, 4:6], gs[1, 0:2], gs[1, 2:4]]
     axes, first = [], None
     for k, vmax in enumerate(arms):
         ax = fig.add_subplot(cells[k], sharey=first)
@@ -782,6 +786,79 @@ def fig_main(evals, out):
     # the canvas as "Born n =".  The reference belongs to the anchor figure,
     # where the Born depth is the subject, so it is not repeated here.
     end_labels(axes[2], [(float(M[-1]), "FNO", BLUE)])
+
+    # ---- (f) the geometry of the three locators on the reference arm
+    # The five panels above show WHERE the error curve steps; they do not show
+    # WHICH three quantities the text reads off that curve, or how far apart
+    # they sit.  A separate panel puts the three on one frequency axis, so the
+    # reader can see that the threshold crossing, the half-plateau onset and
+    # the largest step are three readings of one neighbourhood rather than
+    # three boundaries.
+    #
+    # The arm is the reference arm (v_max = 0.25), not the widest contrast.
+    # The f* rule fires on that arm, so all three markers exist there; on the
+    # v_max = 1.00 arm the band-edge node is already 0.251 and the threshold
+    # 6*eps(4) = 1.508 sits ABOVE every out-of-band node (the largest is
+    # 1.367), so the crossing does not exist on that curve and the panel
+    # would carry two markers while claiming three.  The reference arm is
+    # also the arm every locator statement in the text is made on.
+    axb = fig.add_subplot(gs[1, 4:6])
+    names = arm_names(evals, "a025")
+    if names:
+        Fb, Mb, Sb = mean_curve(evals, names, 0.25)
+        axb.errorbar(Fb, Mb, yerr=Sb, color=BLUE, marker="o", ms=3.4, lw=1.2,
+                     capsize=5.4, capthick=0.9, elinewidth=0.9, barsabove=True,
+                     clip_on=False, zorder=3)
+        band(axb)
+        # The three locators, read from the same record as the table: the
+        # threshold crossing, the half-plateau onset and the largest
+        # single-interval step.  The values come from the locator record
+        # rather than being recomputed here, so the panel and the table
+        # cannot disagree.
+        lp = os.path.join(C.RES, "locators.json")
+        if os.path.exists(lp):
+            loc = json.load(open(lp, encoding="utf-8"))
+            rows = [r for r in loc["ladders"]["band"]["rows"]
+                    if r.get("prefix") == "main_fno_a025"]
+            if rows:
+                r = rows[0]
+                # The locators are FREQUENCIES, not error levels, so they are
+                # marked on the frequency axis: a vertical rule through the
+                # node the locator names.  Marking them at the interpolated
+                # error level put the threshold-crossing ring on the plateau
+                # of the curve, which is a different quantity and reads as a
+                # wrong value.
+                if r.get("fstar") is not None:
+                    axb.axvline(r["fstar"], color=VERMILION, lw=1.1,
+                                ls=(0, (3.0, 1.6)), zorder=2)
+                if r.get("onset") is not None:
+                    axb.axvline(r["onset"], color=VERMILION, lw=1.1,
+                                ls=(0, (1.0, 1.2)), zorder=2)
+                st = r.get("step")
+                if st:
+                    axb.axvspan(st[0], st[1], color=VERMILION, alpha=0.20, lw=0,
+                                zorder=1)
+        axb.set_yscale("log")
+        axb.set_ylim(0.008, 4.5)
+        decades(axb, numticks=3)
+        sweep_axis(axb)
+        axb.tick_params(labelleft=False)
+        # The legend sits at the lower right, in the only empty corner of this
+        # panel: the curve climbs to the plateau and leaves the lower right
+        # free, while the upper right is crossed by the curve itself.
+        hb = [Line2D([], [], color=VERMILION, lw=1.1, ls=(0, (3.0, 1.6)),
+                     label=r"$f^{\star}$"),
+              Line2D([], [], color=VERMILION, lw=1.1, ls=(0, (1.0, 1.2)),
+                     label="onset"),
+              Line2D([], [], color=VERMILION, ls="none", lw=4.0, alpha=0.30,
+                     label="largest step")]
+        axb.legend(handles=hb, loc="lower right", fontsize=6.6,
+                   handlelength=1.8, handletextpad=0.5, borderaxespad=0.6)
+        # The title says what the panel is FOR, not which arm it draws.  The
+        # arm is the reference arm, and panel (c) already carries the label
+        # "$v_max = 0.25$" for that same curve, so repeating it here made the
+        # two panels read as a duplicate of one experiment.
+        panel_label(axb, "f", "three locators, reference arm")
     save(fig, os.path.join(out, "fig_main_cliff"))
 
 
@@ -894,13 +971,13 @@ def fig_band(evals, out):
     set_style(Z)
     fig, ax = plt.subplots(figsize=(FULL_W * 0.78, FULL_W * 0.47),
                            layout="constrained")
-    specs = [("A025", "band_a025", 4.0, ARMS5[0]),
-             ("A025_b2", "band_b2", 2.0, ARMS5[1]),
-             ("A025_b3", "band_b3", 3.0, ARMS5[2]),
-             ("A025_b6", "band_b6", 6.0, ARMS5[3]),
-             ("A025_b12", "band_b12", 12.0, ARMS5[4])]
+    specs = [("A025", "band_a025", 4.0, ARMS5[0], "o"),
+             ("A025_b2", "band_b2", 2.0, ARMS5[1], "s"),
+             ("A025_b3", "band_b3", 3.0, ARMS5[2], "^"),
+             ("A025_b6", "band_b6", 6.0, ARMS5[3], "D"),
+             ("A025_b12", "band_b12", 12.0, ARMS5[4], "v")]
     ends = []
-    for lab, pref, fedge, col in specs:
+    for lab, pref, fedge, col, mk in specs:
         if pref == "band_a025":
             names = arm_names(evals, "a025")
         else:
@@ -908,7 +985,7 @@ def fig_band(evals, out):
         if not names:
             continue
         F, M, S = mean_curve(evals, names, 0.25)
-        ax.errorbar(F, M, yerr=S, color=col, marker="o", ms=3.2, lw=1.3,
+        ax.errorbar(F, M, yerr=S, color=col, marker=mk, ms=3.8, lw=1.3,
                     capsize=5.2, capthick=0.9, elinewidth=0.9, barsabove=True,
                     clip_on=False, zorder=3)
         # Each arm has its own training edge, so a single shared vertical rule
@@ -941,7 +1018,8 @@ def fig_band(evals, out):
         # with the five curves that cross at f = 4 (measured: the "4" glyph sat
         # on three of them).  The ring marks WHERE the edge is, the end label
         # says WHICH edge it is.
-        ends.append((float(M[-1]), r"train $[1,%.0f]$" % fedge, col))
+        ends.append(Line2D([], [], color=col, marker=mk, ls="-", lw=1.3,
+                           ms=3.8, label=r"train $[1,%.0f]$" % fedge))
     band(ax)
     # No lettering inside the panel.  The shaded strip is the reference band and
     # each curve has its own; the two ring/ shading statements used to sit in
@@ -954,7 +1032,17 @@ def fig_band(evals, out):
     decades(ax, numticks=3)
     sweep_axis(ax)
     ax.set_ylabel(r"relative $L_2$ error")
-    end_labels(ax, ends, fs=7.0 * Z, min_sep=10.5 * Z)
+    # Five arms share the same rise near f = 4 and converge on the plateau, so
+    # direct end labels sat on top of the curves and the three cool hues (sky,
+    # green, blue) were hard to tell apart.  A framed legend with a distinct
+    # marker per arm, placed in the empty upper-left corner above the in-band
+    # floor, separates the five identities without covering any data.
+    leg = ax.legend(handles=ends, loc="upper left", ncol=1, frameon=True,
+                    facecolor="white", framealpha=0.92, edgecolor="#cccccc",
+                    fontsize=7.6 * Z, handlelength=2.4, borderpad=0.55,
+                    labelspacing=0.38, title="training band",
+                    title_fontsize=7.6 * Z)
+    leg.get_title().set_fontweight("bold")
     save(fig, os.path.join(out, "fig_bandwidth"))
 
 
@@ -1670,7 +1758,7 @@ def fig_c1(out):
     else:
         head = ("baseline %s, compensated [%s,%s]"
                 % (olim, _fl(clo), _fl(chi)))
-    badge(ax, 0.02, 0.97, head, ha="left", fs=6.6)
+    badge(ax, 0.02, 0.93, head, ha="left", fs=7.4)
     panel_label(ax, "a")
     require_inside(ax)
 
@@ -1734,8 +1822,14 @@ def fig_anchor(out):
         print("no anchor_baseline.json -- run code/anchor_baseline.py"); return
     d = json.load(open(p, encoding="utf-8"))
     ev = load_evals()
-    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, FULL_W * 0.42),
-                             layout="constrained")
+    # Three panels: the two accuracy views, and one that answers the
+    # calibration question.  The third is a narrow bar pair rather than a
+    # third curve, because the object it compares is a RATIO under two
+    # conditions, and a ratio reads as two bars.
+    fig = plt.figure(figsize=(FULL_W, FULL_W * 0.42))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.0, 0.50])
+    axes = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]),
+            fig.add_subplot(gs[0, 2])]
     F = np.array(d["f_test"])
 
     # ---- (a) v_max = 0.25
@@ -1773,10 +1867,30 @@ def fig_anchor(out):
     # the trained curve, so a fourth label at the right edge printed grey type
     # under the blue line, and the line went through the glyphs.  The caption
     # names it as the dotted curve instead.
-    end_labels(ax, [(float(M[-1]), "trained FNO", BLUE),
-                    (float(anch[-1]), "anchor", VERMILION),
-                    (float(np.asarray(a["born1"])[-1]), "Born, order 1", INK)],
-                fs=7.2 * Z)
+    # The three names are placed in the OUT-OF-BAND stretch, each in the gap
+    # between two plateaus, so a name sits next to the curve it labels
+    # without touching it.  A stacked block in the lower right had been used
+    # and was wrong twice over: it sat below every curve (the trained FNO in
+    # band runs at 0.048-0.148 and the anchor at 0.132-0.229, so the block
+    # was in empty space naming nothing), and the labels were wide enough to
+    # cross the in-band stretch where the curves are close together.
+    # Out of band all four curves are flat, and the gaps are wide: the anchor
+    # plateaus at 0.25 (axes fraction 0.568), the trained FNO at 0.97
+    # (0.757) and the first-order Born at 1.15 (0.790).  The names go into
+    # the three gaps -- below the anchor, between the anchor and the trained
+    # FNO, and above the Born curve -- at x = 0.40, left of the ratio
+    # bracket, which owns the right edge of this panel.  The trained-FNO
+    # name has to start further left than the other two: the gap it sits in
+    # is the narrowest, and at x = 0.46 its tail ran into the "3.3x" figure.
+    for xx, yy, name, col in ((0.400, 0.470, "anchor", VERMILION),
+                              (0.345, 0.690, "trained FNO", BLUE),
+                              (0.400, 0.845, "Born, order 1", INK)):
+        ax.text(xx, yy, name, transform=ax.transAxes, fontsize=7.0,
+                color=col, va="bottom", ha="left", fontweight="bold")
+    # The bracket label "plateau" is printed vertically at the right edge of
+    # this panel; the names above would otherwise share that column.  The
+    # bracket moves to the LEFT of the arrows, where the anchor curve leaves
+    # space, so the two never occupy the same strip.
     # The decisive reading of the panel: the anchor's plateau sits below the
     # trained operator's by a constant factor, so the two never cross.
     pl_a = float(np.mean(anch[F >= 6.0]))
@@ -1788,7 +1902,8 @@ def fig_anchor(out):
         # 8.8 pt/1.1 pt after a print-size check: the 1.1 pt shaft was a
         # hairline in the same grey as the axis rules.
         ratio_arrow(ax, 11.55, pl_a, pl_f,
-                    r"$%.1f\times$" % (pl_f / pl_a), fs=9.6, lw=1.5)
+                    r"$%.1f\times$" % (pl_f / pl_a), fs=9.6, lw=1.5,
+                    side="left")
     panel_label(ax, "a", r"$v_{\max}=0.25$")
 
     # ---- (b) plateau against contrast
@@ -1837,12 +1952,111 @@ def fig_anchor(out):
     ax.set_xticklabels(["0.05", "0.10", "0.25", "0.50", "1.00"])
     ax.set_xlim(0.04, 1.25)
     despine(ax)
-    end_labels(ax, [(float(fno[-1]), "trained FNO", BLUE),
-                    (float(anchp[-1]), "anchor", VERMILION),
-                    (float(trivp[-1]), "trivial", FAINT)], fs=7.2 * Z)
+    # Two names only.  The trivial baseline is drawn as a grey dotted curve
+    # that lies under the trained FNO at every contrast -- 0.228 against 0.222
+    # at v_max = 0.05, 0.901 against 0.969 at 0.25, 1.645 against 1.882 at
+    # 1.00 -- so there is no place on the panel where a "trivial" label can
+    # touch its own curve without touching the FNO's.  The caption names the
+    # dotted curve instead, and the two names that CAN be placed sit at the
+    # right ends of their own curves, where each is the topmost of its
+    # colour.  The old stacked block in the lower right named nothing in
+    # particular: all three labels sat below every curve, in empty space.
+    def _fr(v):
+        """Value -> axes fraction on this panel's log y axis."""
+        lo, hi = ax.get_ylim()
+        return (np.log10(v) - np.log10(lo)) / (np.log10(hi) - np.log10(lo))
+    if fno:
+        # Placed in the wedge the two curves open between v_max = 0.10 and
+        # 0.25, which is the one wide empty region of this panel: the blue
+        # name goes above the blue curve, the orange one below the orange
+        # curve, and neither touches a marker or the other.  The old stacked
+        # block in the lower right named nothing in particular -- all three
+        # labels sat below every curve, in empty space -- and placing the
+        # names at the right-hand endpoints put them on top of the last
+        # markers, which the top frame then cut.
+        ax.text(0.400, _fr(0.60), "trained FNO", transform=ax.transAxes,
+                fontsize=7.0, color=BLUE, va="center", ha="left",
+                fontweight="bold")
+        ax.text(0.400, _fr(0.105), "anchor", transform=ax.transAxes,
+                fontsize=7.0, color=VERMILION, va="center", ha="left",
+                fontweight="bold")
     panel_label(ax, "b", r"out-of-band plateau")
     require_inside(ax)
+
+    # ---- (c) what the step does under contrast mismatch
+    # The text's caveat -- that a head calibrated at one contrast does not
+    # transfer to another -- is a claim about a fitted object.  The trained
+    # operator has no such freedom, so the pair that can be compared under two
+    # conditions is the trained operator scored on matched and on mismatched
+    # media: its edge-to-plateau ratio falls from the matched value to the
+    # mismatched one, and the in-band error rises to a stated fraction of its
+    # own plateau.  The bars are the two ratios; the dotted rule is a ratio of
+    # one, i.e. no step.
+    axc = axes[2]
+    strong = arm_sweep_local(ev, 1.00)
+    if strong:
+        F1, M1 = strong["own"]
+        F0, M0 = strong["weak"]
+        r_own = float(M1[np.isclose(F1, 5.0)][0]) / float(M1[np.isclose(F1, 4.0)][0])
+        r_mis = float(M0[np.isclose(F0, 5.0)][0]) / float(M0[np.isclose(F0, 4.0)][0])
+        ib = float(M0[F0 <= 4.0].mean())
+        plat = float(M0[F0 >= 6.0].mean())
+        xs = [0.0, 1.0]
+        axc.bar(xs, [r_own, r_mis], width=0.46, color=[BLUE, VERMILION],
+                zorder=3)
+        axc.axhline(1.0, color=INK, lw=0.7, ls=(0, (1.1, 1.5)), zorder=1)
+        for x, v in zip(xs, [r_own, r_mis]):
+            axc.plot([x - 0.23, x + 0.23], [v, v], color="#ffffff", lw=0.8,
+                     zorder=4)
+            axc.annotate("%.2f" % v, xy=(x, v), xytext=(0, 2.0),
+                         textcoords="offset points", ha="center", va="bottom",
+                         fontsize=6.6, color="#333333")
+        axc.set_xticks(xs)
+        axc.set_xticklabels(["matched", "mismatch"])
+        axc.set_xlim(-0.55, 1.55)
+        axc.set_ylim(0.0, max(r_own, r_mis) * 1.30)
+        axc.set_ylabel(r"$r_{1}=\varepsilon(5)/\varepsilon(4)$", fontsize=8.0)
+        axc.tick_params(labelsize=7.0)
+        despine(axc)
+        axc.annotate("in band %.0f%% of plateau" % (100.0 * ib / plat),
+                     xy=(0.5, 0.88), xycoords="axes fraction", ha="center",
+                     va="center", fontsize=6.4, color="#555555")
+        panel_label(axc, "c")
     save(fig, os.path.join(out, "fig_anchor"))
+
+
+def arm_sweep_local(ev, vmax, other=None):
+    """Seed-mean error curve of one trained arm at two evaluation contrasts.
+
+    `vmax` is the contrast the arm was TRAINED on; `other` (default: the
+    weakest arm) is the contrast it is also scored on.  Both curves come from
+    the same evaluation record, so the matched and the mismatched reading are
+    the same object under two conditions, which is the only comparison the
+    calibration caveat can be made from.
+    """
+    names = arm_names(ev, "a%03d" % int(round(vmax * 100)))
+    if not names:
+        return None
+    if other is None:
+        other = min(C.VMAX_LIST)
+    per_own, per_oth = [], []
+    for n in names:
+        rows = ev[n]["sweep"]
+        ro = rows.get("%.2f" % float(vmax))
+        rt = rows.get("%.2f" % float(other))
+        if ro:
+            per_own.append((np.array([r["f"] for r in ro]),
+                            np.array([r["mean"] for r in ro])))
+        if rt:
+            per_oth.append((np.array([r["f"] for r in rt]),
+                            np.array([r["mean"] for r in rt])))
+    if not per_own or not per_oth:
+        return None
+    Fo = per_own[0][0]
+    Ft = per_oth[0][0]
+    Mo = np.mean(np.stack([m for _, m in per_own]), axis=0)
+    Mt = np.mean(np.stack([m for _, m in per_oth]), axis=0)
+    return dict(own=(Fo, Mo), weak=(Ft, Mt))
 
 
 # ---------------------------------------------------------------------------
@@ -2581,6 +2795,129 @@ def fig_plateau_coupling(evals, out):
     save(fig, os.path.join(out, "fig_plateau_coupling"))
 
 
+def fig_band_ladders(evals, out):
+    """The training-band ladder against the three locators (Section sec:factors).
+
+    Two panels, because the section makes two statements about the locators and
+    the evidence for both sat in the supplement while the section carrying the
+    paper's second claim had no figure at all:
+      (a) the three locators against the training-band edge for the rungs that
+          return one, with the y = x rule.  All three track the edge, so they
+          are three readings of one boundary rather than three boundaries;
+      (b) the shift of each locator from its reference value on the capacity,
+          retained-mode and data ladders, in units of the one-node margin.  The
+          arms that lower the in-band floor leave the locators where they were.
+    The error curves of the ladder stay in the supplement, where a half-column
+    panel has the height for five of them; the locators are the quantity this
+    section argues about.
+    Read from results/locators.json, so the figure and the locator table
+    cannot drift apart.
+    """
+    set_style()
+    p = os.path.join(C.RES, "locators.json")
+    if not os.path.exists(p):
+        print("no locators.json -- run code/locators.py"); return
+    loc = json.load(open(p, encoding="utf-8"))
+    fig, (axb, axc) = plt.subplots(1, 2, figsize=(FULL_W * 0.94, FULL_W * 0.42),
+                                   layout="constrained",
+                                   gridspec_kw=dict(width_ratios=[1.0, 1.15]))
+
+    # ---- (a) the three locators against the band edge
+    rows = [r for r in loc["ladders"]["band"]["rows"]
+            if r.get("fstar") is not None]
+    ex = np.array([r["edge"] for r in rows], float)
+    axb.plot([1.4, 6.9], [1.4, 6.9], color=INK, lw=0.7, ls=(0, (2.0, 2.0)),
+             zorder=1)
+    axb.plot(ex, [r["fstar"] for r in rows], "o", color=BLUE, ms=4.4,
+             clip_on=False, zorder=4)
+    axb.plot(ex, [r["onset"] for r in rows], "s", mfc="none", mec=BLUE,
+             ms=8.4, mew=1.2, clip_on=False, zorder=5)
+    for r in rows:
+        lo, hi = r["step"]
+        axb.plot([r["edge"], r["edge"]], [lo, hi], color=BLUE, lw=2.0,
+                 solid_capstyle="butt", zorder=2)
+        for yy in (lo, hi):
+            axb.plot([r["edge"] - 0.12, r["edge"] + 0.12], [yy, yy],
+                     color=BLUE, lw=1.0, zorder=2)
+    hb = [Line2D([], [], color=BLUE, marker="o", ls="none", ms=4.4,
+                 label=r"$f^{\star}$"),
+          Line2D([], [], color=BLUE, marker="s", ls="none", ms=7.0,
+                 mfc="none", mew=1.2, label="onset"),
+          Line2D([], [], color=BLUE, lw=2.0, label="largest step")]
+    axb.legend(handles=hb, loc="lower right", fontsize=7.2, handlelength=1.5,
+               handletextpad=0.5, borderaxespad=0.5)
+    axb.set_xlim(1.4, 6.9)
+    axb.set_ylim(1.3, 8.4)
+    axb.set_xticks([2, 4, 6])
+    round_ticks(axb, "y", [2, 4, 6, 8], ["2", "4", "6", "8"])
+    axb.set_xlabel(r"training-band edge $f_{\mathrm{edge}}$")
+    axb.set_ylabel(r"locator $f$")
+    despine(axb)
+    panel_label(axb, "a")
+
+    # ---- (b) the locators on the ladders that do not move them
+    cap = loc["ladders"]["cap"]["rows"]
+    ref = next(r for r in cap if "ref" in r["label"])
+    refv = {"fstar": ref["fstar"], "onset": ref["onset"],
+            "step": ref["step"][1]}
+    kinds = [("fstar", 2), ("onset", 1), ("step", 0)]
+    missing = []
+    for ladder, col, mk, dy in (("cap", ORANGE, "s", 0.16),
+                                ("mode", SKY, "o", 0.0),
+                                ("ndata", GREEN, "^", -0.16)):
+        # The reference rung of a ladder is the reference value by definition;
+        # plotting it would put a point on the zero line that carries no
+        # information and inflate the count beside the legend.
+        rows = [r for r in loc["ladders"][ladder]["rows"]
+                if "(ref)" not in r["label"]]
+        for kind, y in kinds:
+            xs = []
+            for r in rows:
+                if kind == "step":
+                    v = None if r["step"] is None else r["step"][1]
+                else:
+                    v = r[kind]
+                if v is None:
+                    continue
+                xs.append((float(v) - refv[kind]) / 0.25)
+            if kind == "fstar":
+                miss = sum(1 for r in rows if r.get("fstar") is None)
+                if miss:
+                    missing.append((ladder, miss, len(rows)))
+            if xs:
+                axc.plot(xs, [y + dy] * len(xs), ls="none", marker=mk,
+                         color=col, ms=4.2, clip_on=False, zorder=3)
+    axc.axvspan(-1.0, 1.0, color="#7a828c", alpha=0.12, lw=0, zorder=0)
+    axc.axvline(0.0, color=INK, lw=0.7, ls=(0, (1.1, 1.5)), zorder=1)
+    axc.set_xlim(-2.6, 2.6)
+    axc.set_ylim(-0.62, 2.62)
+    axc.set_xticks([-2, -1, 0, 1, 2])
+    axc.set_yticks([2, 1, 0])
+    axc.set_yticklabels([r"$f^{\star}$", "onset", "largest step"])
+    axc.set_xlabel("shift from reference, in test nodes")
+    despine(axc)
+    # The rungs on which f* returns nothing: named by ladder, because the count
+    # alone would not say which intervention is unreadable there.
+    if missing:
+        names = {"cap": "capacity", "mode": "modes", "ndata": "data"}
+        axc.annotate("no $f^{\star}$: %s"
+                     % ", ".join("%s %d/%d" % (names[k], m, n)
+                                 for k, m, n in missing),
+                     xy=(2.45, 2.36), ha="right", va="center", fontsize=6.6,
+                     color="#555555")
+    hc = [Line2D([], [], ls="none", marker=mk, color=col, ms=4.2, label=lab)
+          for col, mk, lab in ((ORANGE, "s", "capacity"),
+                               (SKY, "o", "retained modes"),
+                               (GREEN, "^", "data"))]
+    axc.legend(handles=hc, loc="upper left", fontsize=7.0, handletextpad=0.5,
+               borderaxespad=0.4)
+    panel_label(axc, "b")
+
+    require_inside(axb)
+    require_inside(axc)
+    save(fig, os.path.join(out, "fig_band_ladders"))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=C.FIG)
@@ -2609,6 +2946,8 @@ if __name__ == "__main__":
         fig_banddown(ev, a.out)
     if a.only in ("all", "plateau"):
         fig_plateau_coupling(ev, a.out)
+    if a.only in ("all", "ladders"):
+        fig_band_ladders(ev, a.out)
     if a.only in ("all", "spectrum"):
         fig_spectrum(a.out)
     if a.only in ("all", "bound"):
